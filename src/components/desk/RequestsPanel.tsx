@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { listPriorityRequests, reviewPriorityRequest } from "@/lib/payatt.functions";
 import { useCycleMonthOptions, useMemberMap } from "@/lib/use-payatt";
+import { SNAPSHOT_KEY } from "@/lib/queries";
 import { useRole } from "@/lib/role-context";
 import { formatDate, formatINR, formatMonth, REASON_LABELS, type PriorityReason } from "@/lib/payatt-rules";
 
@@ -20,7 +21,7 @@ export function RequestsPanel() {
   const list = useServerFn(listPriorityRequests);
   const q = useQuery({
     queryKey: ["priority-requests", token],
-    queryFn: () => list({ data: { token: token! } }),
+    queryFn: () => { if (!token) throw new Error("Sign in as Admin"); return list({ data: { token } }); },
     enabled: !!token,
   });
   const rows = [...(q.data ?? [])].sort(
@@ -67,7 +68,7 @@ function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityReques
   const [note, setNote] = useState(row.admin_note ?? "");
   const [busy, setBusy] = useState(false);
   const m = memberMap.get(row.member_id);
-  const closed = row.status === "withdrawn";
+  const closed = row.status === "withdrawn" || row.status === "approved";
 
   async function act(status: Status) {
     if (!token) return;
@@ -76,7 +77,11 @@ function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityReques
       await review({
         data: { token, id: row.id, status, assigned_month: assigned || null, admin_note: note.trim() || null },
       });
-      await qc.invalidateQueries({ queryKey: ["priority-requests"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["priority-requests"] }),
+        qc.invalidateQueries({ queryKey: ["my-dashboard"] }),
+        qc.invalidateQueries({ queryKey: SNAPSHOT_KEY }),
+      ]);
       toast.success("Request updated");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not update");
@@ -99,6 +104,8 @@ function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityReques
         <PriorityStatusBadge status={row.status} />
       </div>
       {row.details && <p className="whitespace-pre-wrap rounded-xl bg-muted p-2 text-sm">{row.details}</p>}
+      {closed && row.admin_note && <p className="text-xs text-muted-foreground">{row.admin_note}</p>}
+      {row.status === "approved" && row.assigned_month && <p className="text-sm text-success">Approved for {formatMonth(row.assigned_month)}</p>}
       {!closed && (
         <>
           <div className="flex flex-wrap items-center gap-2">

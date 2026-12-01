@@ -1,5 +1,12 @@
 # Roadmap
 
+Menu updates (Nov 17):
+- [ ] Pool: all-desk approval shades, publication tick, host labels
+- [ ] My Payattu Book: outgoing and incoming lists, remove recipients list
+- [ ] Priority: eligibility, approval lock, declined edit/withdraw, Cycles prefill
+- [ ] Tea: host/Admin-only invitations and revised appeal
+- [ ] Rule tests and signed-in verification
+
 Payattu update (member logins, separate recipient ledgers, flexible months, past-cycle entry):
 
 - [x] Database: Payattu events, contributions per event, member logins

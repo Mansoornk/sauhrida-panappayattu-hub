@@ -30,6 +30,8 @@ import {
   LIVE_SPIN_MS,
 } from "./payatt-rules";
 
+import { priorityDrafts, priorityRequestProblem } from "./menu-rules";
+
 const monthKey = z.string().regex(/^\d{4}-\d{2}-01$/, "Invalid month");
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const tokenSchema = z.string().min(10).max(2000);
@@ -53,7 +55,7 @@ export const getSnapshot = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sb = await admin();
     await requireViewer(sb, data.token);
-    const [members, months, events, contributions, tea, draws] = await Promise.all([
+    const [members, months, events, contributions, tea, draws, approvals] = await Promise.all([
       sb
         .from("members")
         .select("id, slot_no, name, department, has_conducted, conducted_month, removed_at")
@@ -70,7 +72,9 @@ export const getSnapshot = createServerFn({ method: "POST" })
         .eq("published", true),
       sb.from("tea_parties").select("*").order("party_date", { ascending: false }),
       sb.from("live_draws").select("*").order("started_at", { ascending: false }).limit(48),
+      sb.from("contributions").select("member_id, event_id, status, published").eq("status", "verified"),
     ]);
+    fail(approvals.error);
     fail(draws.error);
     fail(members.error);
     fail(months.error);
@@ -84,6 +88,7 @@ export const getSnapshot = createServerFn({ method: "POST" })
       contributions: contributions.data ?? [],
       teaParties: tea.data ?? [],
       liveDraws: draws.data ?? [],
+      approvals: approvals.data ?? [],
       serverNow: Date.now(),
     };
   });
@@ -624,6 +629,11 @@ export const saveEvent = createServerFn({ method: "POST" })
     const { data: existing, error } = await sb.from("payatt_events").select("*").eq("month", data.month);
     fail(error);
     const prev = (existing ?? []).find((e) => e.id === data.id) ?? null;
+    const approved = await sb.from("priority_requests").select("*").eq("status", "approved").eq("assigned_month", data.month);
+    fail(approved.error);
+    const reserved = priorityDrafts(data.month, existing ?? [], approved.data ?? [], data.month === "2026-10-01" ? 1 : 2).find((d) => d.eventNo === data.event_no);
+    if (reserved && (data.recipient_member_id !== reserved.request.member_id || data.selection_type !== "priority"))
+      throw new Error("This desk is reserved for an approved priority request");
     if (data.id && !prev) throw new Error("This Payattu no longer exists");
     const row = {
       month: data.month,
@@ -677,6 +687,12 @@ export const deleteEvent = createServerFn({ method: "POST" })
     const { error } = await sb.from("payatt_events").delete().eq("id", data.id);
     fail(error);
     await syncConducted(sb, ev.month, [ev.recipient_member_id], []);
+    if (ev.recipient_member_id) {
+      const released = await sb.from("priority_requests")
+        .update({ status: "withdrawn", assigned_month: null, updated_at: new Date().toISOString() })
+        .eq("member_id", ev.recipient_member_id).eq("assigned_month", ev.month).eq("status", "approved");
+      fail(released.error);
+    }
     return { ok: true };
   });
 
@@ -913,11 +929,24 @@ export const saveHostDesk = createServerFn({ method: "POST" })
 
 const reasonEnum = z.enum(["health", "marriage", "house", "debt", "other"]);
 
+async function requirePriorityEligible(sb: AdminClient, memberId: string) {
+  const [member, desks, requests] = await Promise.all([
+    sb.from("members").select("has_conducted").eq("id", memberId).single(),
+    sb.from("payatt_events").select("recipient_member_id").eq("recipient_member_id", memberId),
+    sb.from("priority_requests").select("member_id, status").eq("member_id", memberId),
+  ]);
+  fail(member.error); fail(desks.error); fail(requests.error);
+  const problem = priorityRequestProblem(memberId, member.data?.has_conducted ?? false, desks.data ?? [], requests.data ?? []);
+  if (problem) throw new Error(problem);
+}
+
+
 export const submitPriorityRequest = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
         member_token: tokenSchema,
+        id: z.string().uuid().optional(),
         reason: reasonEnum,
         preferred_month: monthKey.nullable().optional(),
         amount_needed: z.number().int().min(0).max(100_000_000).nullable().optional(),
@@ -928,20 +957,31 @@ export const submitPriorityRequest = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sb = await admin();
     const acc = await requireMember(sb, data.member_token);
+    await requirePriorityEligible(sb, acc.member_id);
     const { data: open } = await sb
       .from("priority_requests")
       .select("id")
       .eq("member_id", acc.member_id)
       .in("status", ["submitted", "under_review"]);
     if ((open ?? []).length >= 2) throw new Error("You already have requests waiting for review");
-    const { error } = await sb.from("priority_requests").insert({
+    const fields = {
+      status: "submitted",
+      updated_at: new Date().toISOString(),
       member_id: acc.member_id,
       reason: data.reason,
       preferred_month: data.preferred_month ?? null,
       amount_needed: data.amount_needed ?? null,
       details: data.details || null,
-    });
-    fail(error);
+    };
+    if (data.id) {
+      const updated = await sb.from("priority_requests").update(fields).eq("id", data.id)
+        .eq("member_id", acc.member_id).eq("status", "declined").select("id");
+      fail(updated.error);
+      if (!updated.data?.length) throw new Error("Only your declined requests can be edited");
+    } else {
+      const { error } = await sb.from("priority_requests").insert(fields);
+      fail(error);
+    }
     return { ok: true };
   });
 
@@ -955,7 +995,7 @@ export const withdrawPriorityRequest = createServerFn({ method: "POST" })
       .update({ status: "withdrawn", updated_at: new Date().toISOString() })
       .eq("id", data.id)
       .eq("member_id", acc.member_id)
-      .in("status", ["submitted", "under_review"]);
+      .in("status", ["submitted", "under_review", "declined"]);
     fail(error);
     return { ok: true };
   });
@@ -991,6 +1031,22 @@ export const reviewPriorityRequest = createServerFn({ method: "POST" })
     if (data.assigned_month && cycleMonthNumber(data.assigned_month) < 1)
       throw new Error("The Payattu timeline starts in October 2026");
     const sb = await admin();
+    const request = await sb.from("priority_requests").select("*").eq("id", data.id).single();
+    fail(request.error);
+    if (!request.data || request.data.status === "withdrawn") throw new Error("This request is no longer available");
+    if (request.data.status === "approved") throw new Error("Delete the assigned Payattu Desk to release an approved slot");
+    if (data.status === "declined" && !data.admin_note?.trim()) throw new Error("Please give a reason for declining this request");
+    if (data.status === "approved" && data.assigned_month) {
+      await requirePriorityEligible(sb, request.data.member_id);
+      const [desks, approved] = await Promise.all([
+        sb.from("payatt_events").select("id, month, event_no, recipient_member_id"),
+        sb.from("priority_requests").select("*").eq("status", "approved"),
+      ]);
+      fail(desks.error); fail(approved.error);
+      const candidate = { ...request.data, status: "approved", assigned_month: data.assigned_month };
+      const drafts = priorityDrafts(data.assigned_month, desks.data ?? [], [...(approved.data ?? []), candidate], data.assigned_month === "2026-10-01" ? 1 : 2);
+      if (!drafts.some((d) => d.request.id === data.id)) throw new Error("This month has no vacant Payattu Desk. Choose another month");
+    }
     const { error } = await sb
       .from("priority_requests")
       .update({

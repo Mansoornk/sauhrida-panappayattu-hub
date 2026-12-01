@@ -50,6 +50,7 @@
   --color-ivory: var(--ivory);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-rose-soft: var(--rose-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
 
@@ -98,6 +99,7 @@
   --destructive-foreground: oklch(0.98 0.01 85);
   --success: oklch(0.52 0.12 155);
   --success-soft: oklch(0.93 0.05 155);
+  --rose-soft: oklch(0.96 0.022 15);
   --warning: oklch(0.6 0.14 65);
   --warning-soft: oklch(0.95 0.06 85);
   --border: oklch(0.87 0.04 80);

@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deskDataQuery, SNAPSHOT_KEY, type PayattEvent } from "@/lib/queries";
 import { useMonthEvents, useSnapshot } from "@/lib/use-payatt";
 import { useRole } from "@/lib/role-context";
-import { deleteEvent, saveContributionSheet, saveEvent, saveMonth } from "@/lib/payatt.functions";
+import { deleteEvent, listPriorityRequests, saveContributionSheet, saveEvent, saveMonth } from "@/lib/payatt.functions";
 import {
   addDays,
   drawAtFromIST,
@@ -33,6 +33,7 @@ import {
   type SelectionType,
 } from "@/lib/payatt-rules";
 import { deskLabel } from "@/lib/payatt-rules";
+import { priorityDrafts, type PriorityRef } from "@/lib/menu-rules";
 import { cn } from "@/lib/utils";
 
 function errMsg(e: unknown, fallback: string) {
@@ -42,7 +43,15 @@ function errMsg(e: unknown, fallback: string) {
 /** "Manage Past & Current Payattu Cycles": date/venue, each Payattu event, and member-wise entry sheets. */
 export function CyclesPanel({ month, onAddMonth }: { month: string; onAddMonth?: () => void }) {
   const { months } = useSnapshot();
+  const { token } = useRole();
+  const list = useServerFn(listPriorityRequests);
+  const requests = useQuery({
+    queryKey: ["priority-requests", token],
+    queryFn: () => { if (!token) throw new Error("Sign in as Admin"); return list({ data: { token } }); },
+    enabled: !!token,
+  });
   const events = useMonthEvents(month);
+  const drafts = priorityDrafts(month, events, requests.data ?? [], maxEventsForMonth(month));
   const monthRow = months.find((m) => m.month === month);
   const max = maxEventsForMonth(month);
   const n = cycleMonthNumber(month);
@@ -87,11 +96,16 @@ export function CyclesPanel({ month, onAddMonth }: { month: string; onAddMonth?:
         <>
           {events.map((e) => (
             <div key={e.id} className="space-y-3 rounded-3xl border bg-card p-4 shadow-card">
-              <EventEditor month={month} event={e} eventNo={e.event_no} siblings={events} />
+              <EventEditor month={month} event={e} eventNo={e.event_no} siblings={events} reservation={drafts.find((d) => d.eventNo === e.event_no)?.request} />
               <ContributionSheet event={e} />
             </div>
           ))}
-          {adding && nextNo && (
+          {drafts.filter((d) => !events.some((e) => e.event_no === d.eventNo)).map((d) => (
+            <div key={d.request.id} className="rounded-3xl border border-gold bg-card p-4 shadow-card">
+              <EventEditor month={month} event={null} eventNo={d.eventNo} siblings={events} reservation={d.request} />
+            </div>
+          ))}
+          {adding && nextNo && !drafts.some((d) => d.eventNo === nextNo) && (
             <div className="rounded-3xl border border-gold bg-card p-4 shadow-card">
               <EventEditor
                 month={month}
@@ -103,7 +117,7 @@ export function CyclesPanel({ month, onAddMonth }: { month: string; onAddMonth?:
               />
             </div>
           )}
-          {!adding && nextNo && (
+          {!adding && nextNo && !drafts.some((d) => d.eventNo === nextNo) && (
             <Button variant="outline" className="w-full" onClick={() => setAdding(true)}>
               <Plus /> Add {deskLabel(nextNo).en}
             </Button>
@@ -223,6 +237,7 @@ function EventEditor({
   siblings,
   onSaved,
   onCancel,
+  reservation,
 }: {
   month: string;
   event: PayattEvent | null;
@@ -230,6 +245,7 @@ function EventEditor({
   siblings: PayattEvent[];
   onSaved?: () => void;
   onCancel?: () => void;
+  reservation?: PriorityRef;
 }) {
   const { members } = useSnapshot();
   const { token } = useRole();
@@ -237,22 +253,22 @@ function EventEditor({
   const save = useServerFn(saveEvent);
   const remove = useServerFn(deleteEvent);
   const [f, setF] = useState({
-    selection_type: (event?.selection_type ?? "priority") as SelectionType,
-    recipient_member_id: event?.recipient_member_id ?? null,
-    priority_reason: (event?.priority_reason ?? null) as PriorityReason | null,
+    selection_type: (reservation ? "priority" : event?.selection_type ?? "priority") as SelectionType,
+    recipient_member_id: reservation?.member_id ?? event?.recipient_member_id ?? null,
+    priority_reason: (reservation?.reason ?? event?.priority_reason ?? null) as PriorityReason | null,
     notes: event?.notes ?? "",
   });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!event) return;
+    if (!event && !reservation) return;
     setF({
-      selection_type: event.selection_type as SelectionType,
-      recipient_member_id: event.recipient_member_id,
-      priority_reason: event.priority_reason as PriorityReason | null,
-      notes: event.notes ?? "",
+      selection_type: (reservation ? "priority" : event?.selection_type ?? "priority") as SelectionType,
+      recipient_member_id: reservation?.member_id ?? event?.recipient_member_id ?? null,
+      priority_reason: (reservation?.reason ?? event?.priority_reason ?? null) as PriorityReason | null,
+      notes: event?.notes ?? "",
     });
-  }, [event]);
+  }, [event, reservation?.id, reservation?.member_id, reservation?.reason]);
 
   const otherRecipient = siblings.find((s) => s.id !== event?.id)?.recipient_member_id;
   const choices = members.filter(
@@ -297,7 +313,11 @@ function EventEditor({
     if (!token || !event || !confirm(`Remove ${deskLabel(eventNo).en}?`)) return;
     try {
       await remove({ data: { token, id: event.id } });
-      await qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: SNAPSHOT_KEY }),
+        qc.invalidateQueries({ queryKey: ["priority-requests"] }),
+        qc.invalidateQueries({ queryKey: ["my-dashboard"] }),
+      ]);
       toast.success(`${deskLabel(eventNo).en} removed`);
     } catch (e) {
       toast.error(errMsg(e, "Could not remove"));
@@ -313,6 +333,7 @@ function EventEditor({
         {event && <SelectionBadge type={event.selection_type} />}
       </div>
 
+      {reservation && <Badge variant="warning">Approved priority request · awaiting desk save</Badge>}
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Selection type">
         {(["priority", "lottery"] as const).map((t) => (
           <button

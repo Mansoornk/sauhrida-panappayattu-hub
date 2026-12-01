@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/AppShell";
 import { MemberSelect } from "@/components/MemberSelect";
 import { DrawAlertsCard } from "@/components/live/DrawAlertsToggle";
 import { MemberLoginForm } from "@/components/MemberLoginForm";
-import { EventHistory, SelectionBadge } from "@/components/EventCards";
+import { SelectionBadge } from "@/components/EventCards";
 import { PriorityRequestCard } from "@/components/PriorityRequestCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useEventTotals, useMemberMap, useSnapshot } from "@/lib/use-payatt";
 import { useRole } from "@/lib/role-context";
 import { buildPassbook, formatDate, formatINR, formatMonth } from "@/lib/payatt-rules";
 import { deskLabel } from "@/lib/payatt-rules";
+import { incomingContributions, priorityRequestProblem } from "@/lib/menu-rules";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/passbook")({
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/passbook")({
       { property: "og:title", content: "എന്റെ പയറ്റ് പുസ്തകം" },
       { property: "og:description", content: "സൗഹൃദ പണപ്പയറ്റ് - വ്യക്തിഗത കണക്കുവിവരങ്ങൾ" },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: PassbookPage,
@@ -35,7 +37,6 @@ function PassbookPage() {
   const { role, member, ready, logoutMember } = useRole();
   const { members, events } = useSnapshot();
   const memberMap = useMemberMap();
-  const totals = useEventTotals();
   const qc = useQueryClient();
   const [staffPick, setStaffPick] = useState<string | null>(null);
   const dash = useQuery({ ...myDashboardQuery(member?.token ?? null), enabled: !!member && !member.mustChange });
@@ -54,7 +55,7 @@ function PassbookPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <PageTitle en="My Payattu" ml="വ്യക്തിഗത പാസ്ബുക്ക്">
+      <PageTitle en="My Payattu Book · എന്റെ പയറ്റുപുസ്‌തകം" ml="">
         {member && (
           <div className="flex gap-2">
             <Button asChild size="sm" variant="outline">
@@ -100,13 +101,12 @@ function PassbookPage() {
         <MemberPassbook member={viewing} mine={member ? (dash.data ?? null) : null} loadingMine={!!member && dash.isLoading} />
       )}
 
-      {member && dash.data && <PriorityRequestCard memberToken={member.token} requests={dash.data.priorityRequests} />}
+      {member && dash.data && !viewing?.has_conducted && !events.some((e) => e.recipient_member_id === member.memberId) && (
+        <PriorityRequestCard memberToken={member.token} requests={dash.data.priorityRequests}
+          locked={!!priorityRequestProblem(member.memberId, false, events, dash.data.priorityRequests.map((r) => ({ ...r, member_id: member.memberId })))} />
+      )}
 
-      <section className="rounded-3xl border bg-card p-4 shadow-card">
-        <h2 className="font-semibold text-primary">All Payattu recipients</h2>
-        <p className="font-ml mb-2 text-xs text-muted-foreground">മാസം · മുൻഗണന / നറുക്കെടുപ്പ് · ലഭിച്ച തുക</p>
-        <EventHistory events={events} memberMap={memberMap} totals={totals} highlightMemberId={viewingId} />
-      </section>
+
     </div>
   );
 }
@@ -136,6 +136,7 @@ function MemberPassbook({
     byEvent.set(c.event_id, [...(byEvent.get(c.event_id) ?? []), c]);
   }
   const sortedEvents = [...events].sort((a, b) => b.month.localeCompare(a.month) || a.event_no - b.event_no);
+  const incoming = incomingContributions(member.id, events, contributions);
   const received = events.filter((e) => e.recipient_member_id === member.id);
 
   return (
@@ -174,7 +175,7 @@ function MemberPassbook({
 
       <div className="p-5">
         <h3 className="mb-2 text-sm font-semibold text-primary">
-          {mine ? "My contributions, by recipient" : "Published contributions, by recipient"}
+          My Contribution (by recipient)
         </h3>
         {loadingMine ? (
           <div className="grid place-items-center p-6">
@@ -222,6 +223,26 @@ function MemberPassbook({
           </ul>
         )}
       </div>
+      <section className="border-t p-5">
+        <h3 className="mb-3 text-sm font-semibold text-primary">Other's Contribution (by remitter)</h3>
+        {incoming.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No published incoming contributions yet.</p>
+        ) : (
+          <ul className="divide-y">
+            {incoming.map((c) => {
+              const desk = events.find((e) => e.id === c.event_id);
+              return <li key={c.id} className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">From {memberMap.get(c.member_id)?.name ?? "Member"}</p>
+                  <p className="text-xs text-muted-foreground">{formatDate(c.created_at.slice(0, 10))}{desk ? ` · ${formatMonth(desk.month)} · ${deskLabel(desk.event_no).en}` : ""}</p>
+                  <StatusBadge status={c.status} published={c.published} />
+                </div>
+                <span className="shrink-0 font-bold text-primary">{formatINR(c.amount)}</span>
+              </li>;
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

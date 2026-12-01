@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useActiveMonth, useEventTotals, useMemberMap, useMonthEvents, useSnapshot } from "@/lib/use-payatt";
 import {
+  departmentLabel,
   DEFAULT_TIME,
   DEFAULT_VENUE,
   deskLabel,
@@ -28,6 +29,7 @@ import { EventCard, EventHistory } from "@/components/EventCards";
 import { NextDrawCard } from "@/components/live/NextDrawCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { memberMonthStatus } from "@/lib/menu-rules";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -39,6 +41,8 @@ export const Route = createFileRoute("/")({
         content:
           "Live scorecard for the zero-interest Panappayattu of Sir Syed College, Taliparamba faculty: each recipient's own total.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Sauhrida Panappayattu — 36 Hearts, Zero Interest" },
       {
         property: "og:description",
@@ -54,7 +58,7 @@ function daysBetween(a: string, b: string) {
 }
 
 function Scorecard() {
-  const { members, contributions, events } = useSnapshot();
+  const { members, contributions, events, approvals } = useSnapshot();
   const { month, monthKey, today } = useActiveMonth();
   const memberMap = useMemberMap();
   const monthEvents = useMonthEvents(monthKey);
@@ -66,7 +70,7 @@ function Scorecard() {
   const paidIds = new Set(monthRows.map((c) => c.member_id));
   const conductedCount = members.filter((m) => m.has_conducted).length;
   const daysLeft = month ? daysBetween(today, month.payatt_date) : null;
-  const recipientIds = new Set(monthEvents.map((e) => e.recipient_member_id).filter(Boolean));
+  const allottedIds = new Set(events.filter((e) => e.month <= monthKey).map((e) => e.recipient_member_id).filter(Boolean));
 
   return (
     <div className="space-y-5">
@@ -250,26 +254,23 @@ function Scorecard() {
           </div>
           <div className="flex gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-full bg-success" /> Paid
+              <span className="size-2.5 rounded-full bg-success" /> Approved
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-full bg-gold" /> Received
+              <span className="size-2.5 rounded-full bg-rose-soft ring-1 ring-destructive/30" /> Pending / unpaid
             </span>
           </div>
         </div>
         <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => {
-            const paid = paidIds.has(m.id);
+            const { allApproved, allPublished } = memberMonthStatus(m.id, monthEvents, approvals);
+            const hosted = monthEvents.filter((e) => e.recipient_member_id === m.id);
             return (
               <li
                 key={m.id}
                 className={cn(
                   "flex items-center gap-2.5 rounded-xl border px-2.5 py-2",
-                  recipientIds.has(m.id)
-                    ? "border-gold/50 bg-gold-soft"
-                    : paid
-                      ? "border-success/30 bg-success-soft/50"
-                      : "border-border bg-background",
+                  allApproved ? "border-success/30 bg-success-soft" : "border-destructive/20 bg-rose-soft",
                 )}
               >
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold text-primary">
@@ -277,10 +278,11 @@ function Scorecard() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{m.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">{m.department}</span>
+                  <span className="block text-[11px] text-muted-foreground">{hosted.length ? departmentLabel(m.department) : m.department}</span>
+                  {hosted.map((e) => <Badge key={e.id} variant="outline" className="mt-1 text-[10px]">{deskLabel(e.event_no).en}</Badge>)}
                 </span>
-                {m.has_conducted && <Crown className="size-4 shrink-0 text-gold" aria-label="Received a Payattu" />}
-                {paid && <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="Paid" />}
+                {(allottedIds.has(m.id) || (m.has_conducted && (!m.conducted_month || m.conducted_month <= monthKey))) && <Crown className="size-4 shrink-0 text-gold" aria-label="Received a Payattu" />}
+                {allPublished && <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="All desks verified and published" />}
               </li>
             );
           })}

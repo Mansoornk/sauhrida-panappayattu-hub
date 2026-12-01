@@ -23,6 +23,7 @@ import {
   formatMonth,
   TEA_MENU,
 } from "@/lib/payatt-rules";
+import { canShareTeaInvite } from "@/lib/menu-rules";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/tea")({
@@ -33,6 +34,8 @@ export const Route = createFileRoute("/tea")({
         name: "description",
         content: "Joint Host Desk for the month's Payattu recipients: Malayalam appeal, tea menu and WhatsApp invitations.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Malabar Tea Party — ചായസൽക്കാരം" },
       { property: "og:description", content: "Host Desk with appeal notes and one-tap WhatsApp invitations." },
     ],
@@ -48,7 +51,7 @@ function TeaPage() {
   const { role, member, token } = useRole();
   const isAdmin = role === "admin";
   const hostEvent = member ? events.find((e) => e.recipient_member_id === member.memberId) : undefined;
-  const canHost = isAdmin || !!hostEvent;
+  const canHost = canShareTeaInvite(isAdmin, member?.memberId, events);
   const [personal, setPersonal] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -57,7 +60,7 @@ function TeaPage() {
     .filter((e) => e.recipient_member_id)
     .map((e) => ({
       desk: e.event_no,
-      name: memberMap.get(e.recipient_member_id!)?.name ?? "",
+      name: (e.recipient_member_id ? memberMap.get(e.recipient_member_id)?.name : null) ?? "",
       type: e.selection_type,
       reason: e.priority_reason,
       appeal: e.appeal_note,
@@ -112,13 +115,6 @@ function TeaPage() {
         </div>
       </section>
 
-      {!canHost && (
-        <p className="rounded-2xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
-          <Users className="mb-1 size-4 text-gold" />
-          This month's Payattu Desk hosts sign in to write their appeal and choose the tea menu. Everyone can share the
-          invitation below.
-        </p>
-      )}
 
       {canHost &&
         events
@@ -134,7 +130,7 @@ function TeaPage() {
         />
       )}
 
-      <section className="rounded-3xl border bg-card p-5 shadow-card">
+      {canHost && <section className="rounded-3xl border bg-card p-5 shadow-card">
         <h2 className="flex items-center gap-2 font-semibold text-primary">
           <MessageCircle className="size-4" /> WhatsApp invitation
         </h2>
@@ -147,7 +143,7 @@ function TeaPage() {
         <div className="mt-3 flex flex-wrap gap-2">
           <Button asChild variant="gold">
             <a href={`https://wa.me/?text=${encodeURIComponent(groupText)}`} target="_blank" rel="noreferrer">
-              <Users /> Share to WhatsApp Group
+              <Users /> Share WhatsApp Invitation
             </a>
           </Button>
           <Button variant="outline" onClick={() => navigator.clipboard.writeText(groupText).then(() => toast.success("Copied"))}>
@@ -170,7 +166,7 @@ function TeaPage() {
             </a>
           </Button>
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

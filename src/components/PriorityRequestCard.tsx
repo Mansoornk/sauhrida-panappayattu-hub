@@ -29,11 +29,12 @@ export function PriorityStatusBadge({ status }: { status: string }) {
 }
 
 /** Confidential request for an urgent (priority) turn. Only the member and the Admin can see it. */
-export function PriorityRequestCard({ memberToken, requests }: { memberToken: string; requests: MyDashboard["priorityRequests"] }) {
+export function PriorityRequestCard({ memberToken, requests, locked = false }: { memberToken: string; requests: MyDashboard["priorityRequests"]; locked?: boolean }) {
   const qc = useQueryClient();
   const submit = useServerFn(submitPriorityRequest);
   const withdraw = useServerFn(withdrawPriorityRequest);
   const months = useCycleMonthOptions().filter((m) => m >= monthKeyOf(todayIST()));
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<PriorityReason>("health");
   const [month, setMonth] = useState<string>("");
@@ -47,6 +48,7 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
     try {
       await submit({
         data: {
+          id: editingId ?? undefined,
           member_token: memberToken,
           reason,
           preferred_month: month || null,
@@ -57,6 +59,7 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
       await qc.invalidateQueries({ queryKey: ["my-dashboard"] });
       toast.success("Request sent confidentially to the Admin");
       setOpen(false);
+      setEditingId(null);
       setDetails("");
       setAmount("");
     } catch (err) {
@@ -86,8 +89,8 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
           </h2>
           <p className="font-ml text-xs text-muted-foreground">അടിയന്തര ആവശ്യത്തിന് മുൻഗണന അപേക്ഷ</p>
         </div>
-        {!open && (
-          <Button size="sm" variant="gold" onClick={() => setOpen(true)}>
+        {!open && !locked && (
+          <Button size="sm" variant="gold" onClick={() => { setEditingId(null); setMonth(""); setReason("health"); setDetails(""); setAmount(""); setOpen(true); }}>
             Apply
           </Button>
         )}
@@ -96,7 +99,7 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
         <ShieldCheck className="size-3.5" /> Confidential — only you and the Admin committee see this.
       </p>
 
-      {open && (
+      {open && !locked && (
         <form onSubmit={onSubmit} className="mt-3 space-y-3">
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">
             {REASONS.map((r) => (
@@ -112,7 +115,7 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
                 )}
               >
                 {REASON_LABELS[r].en} · <span className="font-ml">{REASON_LABELS[r].ml}</span>
-              </button>
+              </Button>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -174,10 +177,16 @@ export function PriorityRequestCard({ memberToken, requests }: { memberToken: st
               {r.status === "approved" && r.assigned_month && (
                 <p className="text-sm text-success">Priority slot confirmed for {formatMonth(r.assigned_month)}</p>
               )}
-              {r.admin_note && <p className="text-xs italic text-muted-foreground">Admin: {r.admin_note}</p>}
-              {(r.status === "submitted" || r.status === "under_review") && (
+              {r.admin_note && <p className="text-xs text-muted-foreground">{r.status === "declined" ? "Decline reason" : "Admin"}: {r.admin_note}</p>}
+              {!locked && r.status === "declined" && (
+                <Button size="sm" variant="outline" onClick={() => {
+                  setEditingId(r.id); setReason(r.reason as PriorityReason); setMonth(r.preferred_month ?? "");
+                  setAmount(r.amount_needed == null ? "" : String(r.amount_needed)); setDetails(r.details ?? ""); setOpen(true);
+                }}>Edit Request</Button>
+              )}
+              {!locked && (r.status === "submitted" || r.status === "under_review" || r.status === "declined") && (
                 <Button size="sm" variant="ghost" onClick={() => onWithdraw(r.id)}>
-                  Withdraw
+                  Withdraw Request
                 </Button>
               )}
             </li>
