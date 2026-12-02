@@ -12,6 +12,7 @@ import type { MyDashboard } from "@/lib/queries";
 import { useCycleMonthOptions } from "@/lib/use-payatt";
 import { submitPriorityRequest, withdrawPriorityRequest } from "@/lib/payatt.functions";
 import { formatDate, formatINR, formatMonth, monthKeyOf, REASON_LABELS, todayIST, type PriorityReason } from "@/lib/payatt-rules";
+import { canEditPriorityRequest, canWithdrawPriorityRequest } from "@/lib/menu-rules";
 import { cn } from "@/lib/utils";
 
 const REASONS: PriorityReason[] = ["health", "marriage", "house", "debt", "other"];
@@ -103,7 +104,9 @@ export function PriorityRequestCard({ memberToken, requests, locked = false }: {
         <form onSubmit={onSubmit} className="mt-3 space-y-3">
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">
             {REASONS.map((r) => (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 key={r}
                 type="button"
                 role="radio"
@@ -178,13 +181,13 @@ export function PriorityRequestCard({ memberToken, requests, locked = false }: {
                 <p className="text-sm text-success">Priority slot confirmed for {formatMonth(r.assigned_month)}</p>
               )}
               {r.admin_note && <p className="text-xs text-muted-foreground">{r.status === "declined" ? "Decline reason" : "Admin"}: {r.admin_note}</p>}
-              {!locked && r.status === "declined" && (
+              {!locked && canEditPriorityRequest(r.status) && (
                 <Button size="sm" variant="outline" onClick={() => {
                   setEditingId(r.id); setReason(r.reason as PriorityReason); setMonth(r.preferred_month ?? "");
                   setAmount(r.amount_needed == null ? "" : String(r.amount_needed)); setDetails(r.details ?? ""); setOpen(true);
                 }}>Edit Request</Button>
               )}
-              {!locked && (r.status === "submitted" || r.status === "under_review" || r.status === "declined") && (
+              {!locked && canWithdrawPriorityRequest(r.status) && (
                 <Button size="sm" variant="ghost" onClick={() => onWithdraw(r.id)}>
                   Withdraw Request
                 </Button>

@@ -30,7 +30,7 @@ import {
   LIVE_SPIN_MS,
 } from "./payatt-rules";
 
-import { priorityDrafts, priorityRequestProblem } from "./menu-rules";
+import { canEditPriorityRequest, canWithdrawPriorityRequest, priorityDrafts, priorityRequestProblem, priorityReviewProblem } from "./menu-rules";
 
 const monthKey = z.string().regex(/^\d{4}-\d{2}-01$/, "Invalid month");
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
@@ -687,12 +687,6 @@ export const deleteEvent = createServerFn({ method: "POST" })
     const { error } = await sb.from("payatt_events").delete().eq("id", data.id);
     fail(error);
     await syncConducted(sb, ev.month, [ev.recipient_member_id], []);
-    if (ev.recipient_member_id) {
-      const released = await sb.from("priority_requests")
-        .update({ status: "withdrawn", assigned_month: null, updated_at: new Date().toISOString() })
-        .eq("member_id", ev.recipient_member_id).eq("assigned_month", ev.month).eq("status", "approved");
-      fail(released.error);
-    }
     return { ok: true };
   });
 
@@ -974,6 +968,9 @@ export const submitPriorityRequest = createServerFn({ method: "POST" })
       details: data.details || null,
     };
     if (data.id) {
+      const original = await sb.from("priority_requests").select("status").eq("id", data.id).eq("member_id", acc.member_id).maybeSingle();
+      fail(original.error);
+      if (!original.data || !canEditPriorityRequest(original.data.status)) throw new Error("Only your declined requests can be edited");
       const updated = await sb.from("priority_requests").update(fields).eq("id", data.id)
         .eq("member_id", acc.member_id).eq("status", "declined").select("id");
       fail(updated.error);
@@ -990,6 +987,9 @@ export const withdrawPriorityRequest = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sb = await admin();
     const acc = await requireMember(sb, data.member_token);
+    const existing = await sb.from("priority_requests").select("status").eq("id", data.id).eq("member_id", acc.member_id).maybeSingle();
+    fail(existing.error);
+    if (!existing.data || !canWithdrawPriorityRequest(existing.data.status)) throw new Error("This request cannot be withdrawn");
     const { error } = await sb
       .from("priority_requests")
       .update({ status: "withdrawn", updated_at: new Date().toISOString() })
@@ -1027,7 +1027,8 @@ export const reviewPriorityRequest = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     await requireRole(data.token, ["admin"]);
-    if (data.status === "approved" && !data.assigned_month) throw new Error("Choose the month for this priority slot");
+    const problem = priorityReviewProblem(data.status, data.assigned_month, data.admin_note);
+    if (problem) throw new Error(problem);
     if (data.assigned_month && cycleMonthNumber(data.assigned_month) < 1)
       throw new Error("The Payattu timeline starts in October 2026");
     const sb = await admin();
@@ -1035,7 +1036,6 @@ export const reviewPriorityRequest = createServerFn({ method: "POST" })
     fail(request.error);
     if (!request.data || request.data.status === "withdrawn") throw new Error("This request is no longer available");
     if (request.data.status === "approved") throw new Error("Delete the assigned Payattu Desk to release an approved slot");
-    if (data.status === "declined" && !data.admin_note?.trim()) throw new Error("Please give a reason for declining this request");
     if (data.status === "approved" && data.assigned_month) {
       await requirePriorityEligible(sb, request.data.member_id);
       const [desks, approved] = await Promise.all([

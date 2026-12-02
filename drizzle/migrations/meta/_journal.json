@@ -22,6 +22,20 @@
       "when": 1794875062144,
       "tag": "0002_new_schedule_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796171920232,
+      "tag": "0003_reserve_priority_desk_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796171946244,
+      "tag": "0004_protect_reserved_priority_desks",
+      "breakpoints": true
     }
   ]
 }

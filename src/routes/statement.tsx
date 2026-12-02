@@ -28,6 +28,8 @@ export const Route = createFileRoute("/statement")({
     meta: [
       { title: "Official Statement · Sauhrida Panappayattu" },
       { name: "description", content: "Admin-only printable A4 statement of the monthly Panappayattu ledger." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Official Panappayattu Statement" },
       { property: "og:description", content: "Printable A4 monthly statement, one column per recipient." },
       { name: "robots", content: "noindex" },

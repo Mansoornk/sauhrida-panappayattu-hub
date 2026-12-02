@@ -58,6 +58,8 @@ export const Route = createFileRoute("/desk")({
     meta: [
       { title: "Admin Desk · സൗഹൃദ പണപ്പയറ്റ്" },
       { name: "description", content: "PIN-protected Admin desk to verify contributions, manage cycles and publish the ledger." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Admin Desk · സൗഹൃദ പണപ്പയറ്റ്" },
       { property: "og:description", content: "Verify, review and publish the Panappayattu ledger." },
       { name: "robots", content: "noindex" },

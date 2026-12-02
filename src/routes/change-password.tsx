@@ -18,6 +18,8 @@ export const Route = createFileRoute("/change-password")({
     meta: [
       { title: "Change Password · Sauhrida Panappayattu" },
       { name: "description", content: "Set your own password for your Panappayattu member account." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Change your Panappayattu password" },
       { property: "og:description", content: "Members set a private password before opening their dashboard." },
       { name: "robots", content: "noindex" },

@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { canEditPriorityRequest, canWithdrawPriorityRequest, priorityReviewProblem, canShareTeaInvite, incomingContributions, memberMonthStatus, priorityDrafts, priorityRequestProblem } from "./menu-rules";
+
+const desks = [
+  { id: "desk1", month: "2026-11-01", event_no: 1, recipient_member_id: "host1" },
+  { id: "desk2", month: "2026-11-01", event_no: 2, recipient_member_id: "host2" },
+];
+const approval = (event_id: string, published = false, status = "verified", member_id = "member") => ({ member_id, event_id, status, published });
+const request = (id: string, member_id: string, status = "approved") => ({ id, member_id, status, assigned_month: "2026-11-01", reason: "house", created_at: id });
+
+describe("Pool approvals", () => {
+  it("requires both active desks to be approved", () => {
+    expect(memberMonthStatus("member", desks, [approval("desk1")]).allApproved).toBe(false);
+    expect(memberMonthStatus("member", desks, [approval("desk1"), approval("desk2", false, "pending")]).allApproved).toBe(false);
+    expect(memberMonthStatus("member", desks, [approval("desk1"), approval("desk2")]).allApproved).toBe(true);
+  });
+  it("requires only the single desk when one is scheduled", () => {
+    expect(memberMonthStatus("member", desks.slice(0, 1), [approval("desk1")]).allApproved).toBe(true);
+    expect(memberMonthStatus("member", [], []).allApproved).toBe(false);
+  });
+  it("shows the publication tick only after every owed desk is published", () => {
+    expect(memberMonthStatus("member", desks, [approval("desk1", true), approval("desk2")]).allPublished).toBe(false);
+    expect(memberMonthStatus("member", desks, [approval("desk1", true), approval("desk2", true)]).allPublished).toBe(true);
+  });
+  it("exempts hosts from contributing to their own desk", () => {
+    expect(memberMonthStatus("host1", desks, [approval("desk2", true, "verified", "host1")])).toEqual({ allApproved: true, allPublished: true });
+    expect(memberMonthStatus("host1", desks, []).allApproved).toBe(false);
+  });
+});
+
+describe("Priority workflow", () => {
+  it("blocks past hosts", () => {
+    expect(priorityRequestProblem("member", true, [], [])).toBe("A Payattu Desk has already been allotted to you");
+  });
+  it("blocks newly allotted hosts even before member flags update", () => {
+    expect(priorityRequestProblem("host1", false, desks, [])).toBe("A Payattu Desk has already been allotted to you");
+  });
+  it("locks approved requests, including drafts", () => {
+    expect(priorityRequestProblem("member", false, [], [request("1", "member")])).toBe("Your priority slot is already approved");
+  });
+  it("allows another request after its deleted desk releases the approval", () => {
+    expect(priorityRequestProblem("member", false, [], [request("1", "member", "withdrawn")])).toBeNull();
+  });
+  it("reserves Desk 2 when Desk 1 is occupied", () => {
+    expect(priorityDrafts("2026-11-01", desks.slice(0, 1), [request("1", "member")]).map((d) => d.eventNo)).toEqual([2]);
+  });
+  it("reserves two vacant desks and avoids already-saved recipients", () => {
+    expect(priorityDrafts("2026-11-01", [], [request("1", "one"), request("2", "two")]).map((d) => [d.eventNo, d.request.member_id])).toEqual([[1, "one"], [2, "two"]]);
+    expect(priorityDrafts("2026-11-01", desks, [request("1", "host1")])).toEqual([]);
+    expect(priorityDrafts("2026-11-01", desks, [request("2", "other")])).toEqual([]);
+  });
+});
+
+describe("Tea invitations and incoming passbook", () => {
+  it("allows Admin and current hosts, never regular members", () => {
+    expect(canShareTeaInvite(true, undefined, desks)).toBe(true);
+    expect(canShareTeaInvite(false, "host1", desks)).toBe(true);
+    expect(canShareTeaInvite(false, "host2", desks)).toBe(true);
+    expect(canShareTeaInvite(false, "member", desks)).toBe(false);
+    expect(canShareTeaInvite(false, undefined, desks)).toBe(false);
+  });
+  it("includes only incoming remitters for the member's own desk", () => {
+    const rows = [{ event_id: "desk1", member_id: "member", amount: 3000 }, { event_id: "desk2", member_id: "member", amount: 4000 }, { event_id: "desk1", member_id: "host1", amount: 5000 }];
+    expect(incomingContributions("host1", desks, rows)).toEqual([rows[0]]);
+    expect(incomingContributions("member", desks, rows)).toEqual([]);
+  });
+});
+
+describe("Declined request actions", () => {
+  it("allows editing only a declined request", () => {
+    expect(canEditPriorityRequest("declined")).toBe(true);
+    expect(canEditPriorityRequest("approved")).toBe(false);
+    expect(canEditPriorityRequest("under_review")).toBe(false);
+  });
+  it("allows withdrawing a declined request but not an approved one", () => {
+    expect(canWithdrawPriorityRequest("declined")).toBe(true);
+    expect(canWithdrawPriorityRequest("approved")).toBe(false);
+    expect(canWithdrawPriorityRequest("withdrawn")).toBe(false);
+  });
+  it("requires a decline reason", () => {
+    expect(priorityReviewProblem("declined", null, "  ")).not.toBeNull();
+    expect(priorityReviewProblem("declined", null, "No vacant slot this month")).toBeNull();
+  });
+  it("requires a month for approval", () => {
+    expect(priorityReviewProblem("approved", null, null)).not.toBeNull();
+    expect(priorityReviewProblem("approved", "2027-01-01", null)).toBeNull();
+  });
+  it("keeps explicitly reserved desk numbers stable", () => {
+    const reserved = { ...request("2", "two"), assigned_event_no: 1 };
+    expect(priorityDrafts("2026-11-01", [], [request("1", "one"), reserved]).map((d) => [d.eventNo, d.request.member_id])).toEqual([[1, "two"], [2, "one"]]);
+  });
+  it("requires Admin publication before giving a sole exempt host a tick", () => {
+    expect(memberMonthStatus("host1", desks.slice(0, 1), [])).toEqual({ allApproved: true, allPublished: false });
+    expect(memberMonthStatus("host1", desks.slice(0, 1), [], true).allPublished).toBe(true);
+  });
+});

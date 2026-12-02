@@ -263,7 +263,7 @@ function Scorecard() {
         </div>
         <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => {
-            const { allApproved, allPublished } = memberMonthStatus(m.id, monthEvents, approvals);
+            const { allApproved, allPublished } = memberMonthStatus(m.id, monthEvents, approvals, month?.ledger_published ?? false);
             const hosted = monthEvents.filter((e) => e.recipient_member_id === m.id);
             return (
               <li

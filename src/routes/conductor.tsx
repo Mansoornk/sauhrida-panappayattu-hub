@@ -21,6 +21,8 @@ export const Route = createFileRoute("/conductor")({
     meta: [
       { title: "Conductor Desk · സൗഹൃദ പണപ്പയറ്റ്" },
       { name: "description", content: "Your own Payattu Desk: verify members' payments and add cash or UPI entries." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Conductor Desk · നടത്തിപ്പുകാരുടെ ഡെസ്ക്" },
       { property: "og:description", content: "Verify and record contributions for your Payattu Desk." },
       { name: "robots", content: "noindex" },

@@ -365,6 +365,7 @@ export type Database = {
         Row: {
           admin_note: string | null
           amount_needed: number | null
+          assigned_event_no: number | null
           assigned_month: string | null
           created_at: string
           details: string | null
@@ -379,6 +380,7 @@ export type Database = {
         Insert: {
           admin_note?: string | null
           amount_needed?: number | null
+          assigned_event_no?: number | null
           assigned_month?: string | null
           created_at?: string
           details?: string | null
@@ -392,6 +394,7 @@ export type Database = {
         Update: {
           admin_note?: string | null
           amount_needed?: number | null
+          assigned_event_no?: number | null
           assigned_month?: string | null
           created_at?: string
           details?: string | null

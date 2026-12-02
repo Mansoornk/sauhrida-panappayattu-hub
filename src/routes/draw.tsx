@@ -25,6 +25,8 @@ export const Route = createFileRoute("/draw")({
         name: "description",
         content: "Live lucky wheel draw for the Lottery Payattu Desks: the first member to spin locks the wheel for everyone.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Live Wheel Arena · ഭാഗ്യചക്രം" },
       { property: "og:description", content: "Join the live lucky wheel draw of the Sauhrida Panappayattu." },
       { name: "robots", content: "noindex" },

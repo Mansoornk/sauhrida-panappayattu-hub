@@ -29,6 +29,8 @@ export const Route = createFileRoute("/contribute")({
         name: "description",
         content: "Give to each Payattu recipient separately — ₹2,500 or more per recipient, your own amount.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:title", content: "Submit your Payattu contribution" },
       { property: "og:description", content: "Choose the recipient, enter your amount. UTR and screenshot are optional." },
     ],
