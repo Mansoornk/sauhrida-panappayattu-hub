@@ -32,6 +32,7 @@ export type Database = {
           verified_at: string | null
           verified_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -100,6 +101,7 @@ export type Database = {
           winner_index: number
           winner_member_id: string
         }
+        ComputedFields: never
         Insert: {
           candidate_ids: string[]
           candidate_names: string[]
@@ -168,6 +170,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           last_login_at?: string | null
@@ -212,6 +215,7 @@ export type Database = {
           removed_at: string | null
           slot_no: number
         }
+        ComputedFields: never
         Insert: {
           conducted_month?: string | null
           created_at?: string
@@ -248,6 +252,7 @@ export type Database = {
           recipient_member_id: string | null
           selection_type: string
         }
+        ComputedFields: never
         Insert: {
           appeal_note?: string | null
           created_at?: string
@@ -300,6 +305,7 @@ export type Database = {
           venue: string | null
           wheel_override: boolean
         }
+        ComputedFields: never
         Insert: {
           conductor1_id?: string | null
           conductor1_payout?: number
@@ -369,6 +375,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           amount_needed?: number | null
@@ -415,6 +422,7 @@ export type Database = {
           member_id: string | null
           p256dh: string | null
         }
+        ComputedFields: never
         Insert: {
           auth?: string | null
           created_at?: string
@@ -449,6 +457,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           pin_hash: string
           role: string
@@ -473,6 +482,7 @@ export type Database = {
           title: string
           venue: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           host_member_id?: string | null
