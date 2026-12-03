@@ -32,6 +32,8 @@ import {
 
 import { canEditPriorityRequest, canWithdrawPriorityRequest, priorityDrafts, priorityRequestProblem, priorityReviewProblem } from "./menu-rules";
 
+import { ACTIVE_WINDOW_MS } from "./activity-rules";
+
 const monthKey = z.string().regex(/^\d{4}-\d{2}-01$/, "Invalid month");
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const tokenSchema = z.string().min(10).max(2000);
@@ -205,6 +207,29 @@ export const changeMemberPassword = createServerFn({ method: "POST" })
     fail(error);
     const { token, exp } = await signMemberToken(acc.member_id, version);
     return { ok: true, token, exp };
+  });
+
+/** Event-driven presence: no timer calls, and no caller-selected member ID. */
+export const recordMemberActivity = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ member_token: tokenSchema }).parse(d))
+  .handler(async ({ data }) => {
+    const sb = await admin();
+    const acc = await requireMember(sb, data.member_token);
+    const { error } = await sb.from("members").update({ last_seen_at: new Date().toISOString() }).eq("id", acc.member_id).is("removed_at", null);
+    fail(error);
+    return { ok: true };
+  });
+
+export const getActiveMemberCount = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ token: tokenSchema }).parse(d))
+  .handler(async ({ data }) => {
+    await requireRole(data.token, ["admin"]);
+    const sb = await admin();
+    const now = Date.now();
+    const { count, error } = await sb.from("members").select("id", { count: "exact", head: true })
+      .is("removed_at", null).gte("last_seen_at", new Date(now - ACTIVE_WINDOW_MS).toISOString()).lte("last_seen_at", new Date(now).toISOString());
+    fail(error);
+    return { count: count ?? 0, checkedAt: now };
   });
 
 /** The signed-in member's own contributions, including ones still pending or unpublished. */

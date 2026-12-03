@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getActiveMemberCount } from "@/lib/payatt.functions";
+import { useAppActive } from "@/lib/activity";
 import { toast } from "sonner";
 import {
   Check,
@@ -126,6 +128,7 @@ function DeskPage() {
         onAdd={addMonth}
       />
 
+      <ActiveMemberOverview token={token} />
       <Tabs defaultValue="review">
         <TabsList className="mb-3 flex w-full justify-start overflow-x-auto">
           <TabsTrigger value="review">Review</TabsTrigger>
@@ -160,6 +163,16 @@ function DeskPage() {
       </Tabs>
     </div>
   );
+}
+
+function ActiveMemberOverview({ token }: { token: string }) {
+  const active = useAppActive();
+  const getCount = useServerFn(getActiveMemberCount);
+  const count = useQuery({ queryKey: ["active-members", token], queryFn: () => getCount({ data: { token } }), enabled: active, staleTime: 30_000 });
+  return <div className="flex items-center justify-between border-b pb-3">
+    <span className="text-sm text-muted-foreground">Active in last 5 mins</span>
+    <span className="text-xl font-bold text-primary">{count.data?.count ?? "—"}</span>
+  </div>;
 }
 
 /** Pick any month and year for a new Payattu cycle (saved once its date is set in Cycles). */

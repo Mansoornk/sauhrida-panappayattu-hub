@@ -245,7 +245,7 @@ function EventEditor({
   siblings: PayattEvent[];
   onSaved?: () => void;
   onCancel?: () => void;
-  reservation?: PriorityRef;
+  reservation?: PriorityRef | undefined;
 }) {
   const { members } = useSnapshot();
   const { token } = useRole();

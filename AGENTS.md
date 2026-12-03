@@ -43,3 +43,6 @@ use the editor.
 
 - Approved priority requests reserve a desk number atomically via database triggers and remain private Cycles prefills until the Admin saves the event; deletion releases the approval transactionally. Why: concurrent approvals cannot overbook and recipients are not published prematurely.
 - The signed-in snapshot exposes minimal verified approval flags separately from published contribution amounts. Why: roster shades reflect conductor approval without exposing pending financial details.
+
+- ActivityProvider gates Query focus/network and the sole realtime channel on hidden/idle state; foreground interaction resumes and refreshes cached data. Why: background or unattended views must not keep polling or subscriptions alive.
+- Member presence is recorded by authenticated event-driven calls with a short client throttle, never heartbeats; only Admin can read the recent-active count. Why: minimize writes and keep member activity private.

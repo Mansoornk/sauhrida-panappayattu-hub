@@ -1,11 +1,11 @@
 # Roadmap
 
 Menu updates (Nov 17):
-- [ ] Pool: all-desk approval shades, publication tick, host labels
-- [ ] My Payattu Book: outgoing and incoming lists, remove recipients list
-- [ ] Priority: eligibility, approval lock, declined edit/withdraw, Cycles prefill
-- [ ] Tea: host/Admin-only invitations and revised appeal
-- [ ] Rule tests and signed-in verification
+- [x] Pool: all-desk approval shades, publication tick, host labels
+- [x] My Payattu Book: outgoing and incoming lists, remove recipients list
+- [x] Priority: eligibility, approval lock, declined edit/withdraw, Cycles prefill
+- [x] Tea: host/Admin-only invitations and revised appeal
+- [x] Rule tests and signed-in verification (Pool/passbook/Tea and member eligibility checked; no live priority approvals changed)
 
 Payattu update (member logins, separate recipient ledgers, flexible months, past-cycle entry):
 
@@ -77,3 +77,8 @@ Cycles + defaults (Nov 14):
 - [x] Unlimited months: "+ Add New Month / Cycle" in Cycles and month picker, Month N counter
 - [x] Default time "03:45 PM (ക്ലാസ്സ് സമയത്തിന് ശേഷം)"
 - [x] Default venue "സർ സയ്യിദ് കോളേജ് കഫറ്റീരിയ (Sir Syed College Cafeteria)"
+
+Idle protection (Dec 3):
+- [x] Pause polling/realtime when hidden or inactive for 2 minutes; resume on foreground interaction
+- [x] Event-driven member last-seen tracking and Admin active-in-5-minutes count
+- [x] Idle rule tests and browser verification (polling, resume, persisted last-seen and Admin count; subscription lifecycle unit-tested, live socket unavailable in preview)

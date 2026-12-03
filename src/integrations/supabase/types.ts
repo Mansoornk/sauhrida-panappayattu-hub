@@ -210,6 +210,7 @@ export type Database = {
           department: string
           has_conducted: boolean
           id: string
+          last_seen_at: string | null
           name: string
           phone: string | null
           removed_at: string | null
@@ -222,6 +223,7 @@ export type Database = {
           department: string
           has_conducted?: boolean
           id?: string
+          last_seen_at?: string | null
           name: string
           phone?: string | null
           removed_at?: string | null
@@ -233,6 +235,7 @@ export type Database = {
           department?: string
           has_conducted?: boolean
           id?: string
+          last_seen_at?: string | null
           name?: string
           phone?: string | null
           removed_at?: string | null

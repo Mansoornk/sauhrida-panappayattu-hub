@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BellRing, Radio, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { playChime, useLiveDraw, useLiveDrawSync } from "@/lib/live-draw";
+import { useAppActive } from "@/lib/activity";
 import { useRole } from "@/lib/role-context";
 import { formatCountdown } from "@/lib/payatt-rules";
 
@@ -12,12 +13,15 @@ const LIVE_PHASES = new Set(["alert", "open", "spinning", "intermission"]);
 
 /** App-wide: 1-minute pre-draw pop-up + chime, and a "live now" bar while the draw runs. */
 export function LiveDrawAlert() {
+  const active = useAppActive();
   useLiveDrawSync();
   const { viewerToken } = useRole();
   const snap = useQuery({
     ...snapshotQuery(viewerToken),
+    enabled: active && !!viewerToken,
     // Poll quickly around the draw as a fallback to the live updates.
     refetchInterval: (q) => {
+      if (!active) return false;
       const d = q.state.data;
       if (!d) return 60_000;
       const now = Date.now() + d.clockOffset;
@@ -30,7 +34,7 @@ export function LiveDrawAlert() {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const chimed = useRef<string | null>(null);
 
-  const signedIn = !!viewerToken;
+  const signedIn = !!viewerToken && active;
   const drawKey = live?.month.draw_at ?? null;
   const showPopup = !!live && live.phase === "alert" && !!signedIn && pathname !== "/draw" && dismissed !== drawKey;
 
@@ -41,7 +45,7 @@ export function LiveDrawAlert() {
     }
   }, [live?.phase, signedIn, drawKey]);
 
-  if (!live) return null;
+  if (!live || !active) return null;
 
   if (showPopup) {
     return (

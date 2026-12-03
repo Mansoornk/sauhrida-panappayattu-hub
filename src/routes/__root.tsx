@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { RoleProvider } from "@/lib/role-context";
+import { ActivityProvider } from "@/lib/activity";
 import { AppShell } from "@/components/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -126,9 +127,11 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <RoleProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
+        <ActivityProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </ActivityProvider>
         <Toaster position="top-center" richColors />
       </RoleProvider>
     </QueryClientProvider>

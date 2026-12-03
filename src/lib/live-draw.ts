@@ -2,16 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SNAPSHOT_KEY, type Snapshot } from "./queries";
+import { useAppActive } from "./activity";
 import { liveDrawPhase, todayIST } from "./payatt-rules";
 
 /** Ticking clock; null until mounted so server and browser render the same HTML. */
 export function useNow(intervalMs = 1000): number | null {
+  const active = useAppActive();
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    if (!active) return;
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(t);
-  }, [intervalMs]);
+  }, [intervalMs, active]);
   return now;
 }
 
@@ -46,8 +49,15 @@ export function useLiveDraw(snap: Snapshot | undefined): LiveState | null {
 /** Refreshes everyone's data the instant a live spin is claimed or a desk changes. Mount once. */
 export function useLiveDrawSync() {
   const qc = useQueryClient();
+  const active = useAppActive();
   useEffect(() => {
+    if (!active) {
+      // Removing a subscription alone can leave its heartbeat socket open.
+      supabase.realtime.disconnect();
+      return;
+    }
     // Data-free "something changed" doorbell; the data itself is re-read through the signed-in API.
+    supabase.realtime.connect();
     const channel = supabase
       .channel("payatt-live")
       .on("broadcast", { event: "changed" }, () => {
@@ -56,8 +66,9 @@ export function useLiveDrawSync() {
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
+      supabase.realtime.disconnect();
     };
-  }, [qc]);
+  }, [qc, active]);
 }
 
 /** Short bell-like chime (Web Audio, no sound file). */
