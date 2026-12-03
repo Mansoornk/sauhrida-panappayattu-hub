@@ -145,6 +145,7 @@ function MonthDetails({ month }: { month: string }) {
     venue: existing?.venue ?? DEFAULT_VENUE,
     event_time: existing?.event_time ?? DEFAULT_TIME,
     wheel_override: existing?.wheel_override ?? false,
+    overdue_alerts_enabled: existing?.overdue_alerts_enabled ?? true,
   });
   const [draw, setDraw] = useState({ date: savedDraw?.date ?? "", time: savedDraw?.time ?? "15:45" });
   const [busy, setBusy] = useState(false);
@@ -222,6 +223,17 @@ function MonthDetails({ month }: { month: string }) {
           <p className="text-xs text-muted-foreground">Unlocks the lottery wheel on any day.</p>
         </div>
         <Switch checked={f.wheel_override} onCheckedChange={(v) => setF({ ...f, wheel_override: v })} />
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-muted p-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Daily Morning Overdue Alerts (Active after Payattu Day)</p>
+          <p className="text-xs text-muted-foreground">9:00 AM reminders to members who haven't paid, until the ledger is published.</p>
+        </div>
+        <Switch
+          aria-label="Daily Morning Overdue Alerts"
+          checked={f.overdue_alerts_enabled}
+          onCheckedChange={(v) => setF({ ...f, overdue_alerts_enabled: v })}
+        />
       </div>
       <Button variant="gold" className="w-full" onClick={submit} disabled={busy || !f.payatt_date}>
         {busy ? <Loader2 className="animate-spin" /> : <Save />} Save schedule

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditPriorityRequest, canWithdrawPriorityRequest, priorityReviewProblem, canShareTeaInvite, incomingContributions, memberMonthStatus, priorityDrafts, priorityRequestProblem } from "./menu-rules";
+import { overdueMemberIds, canEditPriorityRequest, canWithdrawPriorityRequest, priorityReviewProblem, canShareTeaInvite, incomingContributions, memberMonthStatus, priorityDrafts, priorityRequestProblem } from "./menu-rules";
 
 const desks = [
   { id: "desk1", month: "2026-11-01", event_no: 1, recipient_member_id: "host1" },
@@ -92,5 +92,22 @@ describe("Declined request actions", () => {
   it("requires Admin publication before giving a sole exempt host a tick", () => {
     expect(memberMonthStatus("host1", desks.slice(0, 1), [])).toEqual({ allApproved: true, allPublished: false });
     expect(memberMonthStatus("host1", desks.slice(0, 1), [], true).allPublished).toBe(true);
+  });
+});
+
+describe("overdueMemberIds", () => {
+  const month = { payatt_date: "2026-11-28", ledger_published: false, overdue_alerts_enabled: true };
+  const c = (member_id: string, event_id: string, status: string) => ({ member_id, event_id, status });
+  it("starts only the day after Payattu day", () => {
+    expect(overdueMemberIds("2026-11-28", month, desks, ["member"], [])).toEqual([]);
+    expect(overdueMemberIds("2026-11-29", month, desks, ["member"], [])).toEqual(["member"]);
+  });
+  it("skips hosts and members who submitted or were verified for every desk", () => {
+    const rows = [c("a", "desk1", "pending"), c("a", "desk2", "verified"), c("b", "desk1", "verified"), c("b", "desk2", "rejected")];
+    expect(overdueMemberIds("2026-11-29", month, desks, ["host1", "a", "b"], rows)).toEqual(["b"]);
+  });
+  it("stops once the ledger is published or alerts are paused", () => {
+    expect(overdueMemberIds("2026-11-29", { ...month, ledger_published: true }, desks, ["member"], [])).toEqual([]);
+    expect(overdueMemberIds("2026-11-29", { ...month, overdue_alerts_enabled: false }, desks, ["member"], [])).toEqual([]);
   });
 });

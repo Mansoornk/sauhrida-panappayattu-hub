@@ -13,6 +13,7 @@ import {
   verifyToken,
 } from "./session.server";
 import {
+  formatMonth as fmtMonth,
   conductorDeskEvents,
   cycleMonthNumber,
   slotProblem,
@@ -65,7 +66,7 @@ export const getSnapshot = createServerFn({ method: "POST" })
         .order("slot_no"),
       sb
         .from("payatt_months")
-        .select("id, month, payatt_date, venue, event_time, draw_at, tea_menu, wheel_override, ledger_published, published_at")
+        .select("id, month, payatt_date, venue, event_time, draw_at, tea_menu, wheel_override, ledger_published, published_at, overdue_alerts_enabled")
         .order("month", { ascending: false }),
       sb.from("payatt_events").select("*").order("month", { ascending: false }).order("event_no"),
       sb
@@ -606,6 +607,7 @@ export const saveMonth = createServerFn({ method: "POST" })
         event_time: z.string().trim().max(120).optional().nullable(),
         draw_at: z.string().datetime({ offset: true }).optional().nullable(),
         wheel_override: z.boolean(),
+        overdue_alerts_enabled: z.boolean().optional(),
       })
       .parse(d),
   )
@@ -625,6 +627,7 @@ export const saveMonth = createServerFn({ method: "POST" })
         ...(data.event_time !== undefined ? { event_time: data.event_time || DEFAULT_TIME } : {}),
         ...(data.draw_at !== undefined ? { draw_at: data.draw_at, draw_alert_sent_at: null } : {}),
         wheel_override: data.wheel_override,
+        ...(data.overdue_alerts_enabled !== undefined ? { overdue_alerts_enabled: data.overdue_alerts_enabled } : {}),
       },
       { onConflict: "month" },
     );
@@ -1341,4 +1344,21 @@ export const deletePushSubscription = createServerFn({ method: "POST" })
     const { error } = await (viewer.memberId ? base.eq("member_id", viewer.memberId) : base.is("member_id", null));
     fail(error);
     return { ok: true };
+  });
+
+/** Whether the signed-in member still owes a desk after Payattu day (drives the in-app reminder). */
+export const getMyOverdue = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ token: tokenSchema }).parse(d))
+  .handler(async ({ data }) => {
+    const sb = await admin();
+    let memberId: string;
+    try {
+      memberId = (await requireMember(sb, data.token)).member_id;
+    } catch {
+      return { overdue: false, monthLabel: null as string | null };
+    }
+    const { findOverdue } = await import("./overdue.server");
+    const found = await findOverdue(sb);
+    const overdue = !!found && found.unpaid.includes(memberId);
+    return { overdue, monthLabel: overdue && found ? fmtMonth(found.month.month) : null };
   });

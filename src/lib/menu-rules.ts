@@ -48,3 +48,12 @@ export function incomingContributions<C extends { event_id: string | null; membe
   const ownDesks = new Set(desks.filter((d) => d.recipient_member_id === memberId).map((d) => d.id));
   return rows.filter((c) => c.member_id !== memberId && c.event_id !== null && ownDesks.has(c.event_id));
 }
+export type OverdueMonthRef = { payatt_date: string; ledger_published: boolean; overdue_alerts_enabled: boolean };
+/** Members still owing a desk once Payattu day has passed. A pending (submitted) or verified entry counts as paid; hosts are skipped. */
+export function overdueMemberIds(today: string, month: OverdueMonthRef, desks: DeskRef[], memberIds: string[], contributions: Pick<ApprovalRef, "member_id" | "event_id" | "status">[]): string[] {
+  if (!month.overdue_alerts_enabled || month.ledger_published || today <= month.payatt_date || desks.length === 0) return [];
+  const hosts = new Set(desks.map((d) => d.recipient_member_id).filter(Boolean));
+  return memberIds.filter(
+    (id) => !hosts.has(id) && desks.some((d) => !contributions.some((c) => c.member_id === id && c.event_id === d.id && (c.status === "pending" || c.status === "verified"))),
+  );
+}

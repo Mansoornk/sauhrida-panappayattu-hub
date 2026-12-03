@@ -50,6 +50,13 @@
       "when": 1796277080090,
       "tag": "0006_lock_private_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796289156886,
+      "tag": "0007_overdue_alerts",
+      "breakpoints": true
     }
   ]
 }

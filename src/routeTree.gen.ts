@@ -19,6 +19,7 @@ import { Route as PassbookRouteImport } from './routes/passbook'
 import { Route as StatementRouteImport } from './routes/statement'
 import { Route as TeaRouteImport } from './routes/tea'
 import { Route as ApiPublicJobsDrawAlertsRouteImport } from './routes/api/public/jobs/draw-alerts'
+import { Route as ApiPublicJobsOverdueRemindersRouteImport } from './routes/api/public/jobs/overdue-reminders'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -70,6 +71,12 @@ const ApiPublicJobsDrawAlertsRoute = ApiPublicJobsDrawAlertsRouteImport.update({
   path: '/api/public/jobs/draw-alerts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicJobsOverdueRemindersRoute =
+  ApiPublicJobsOverdueRemindersRouteImport.update({
+    id: '/api/public/jobs/overdue-reminders',
+    path: '/api/public/jobs/overdue-reminders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/statement': typeof StatementRoute
   '/tea': typeof TeaRoute
   '/api/public/jobs/draw-alerts': typeof ApiPublicJobsDrawAlertsRoute
+  '/api/public/jobs/overdue-reminders': typeof ApiPublicJobsOverdueRemindersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesByTo {
   '/statement': typeof StatementRoute
   '/tea': typeof TeaRoute
   '/api/public/jobs/draw-alerts': typeof ApiPublicJobsDrawAlertsRoute
+  '/api/public/jobs/overdue-reminders': typeof ApiPublicJobsOverdueRemindersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +116,7 @@ export interface FileRoutesById {
   '/statement': typeof StatementRoute
   '/tea': typeof TeaRoute
   '/api/public/jobs/draw-alerts': typeof ApiPublicJobsDrawAlertsRoute
+  '/api/public/jobs/overdue-reminders': typeof ApiPublicJobsOverdueRemindersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/statement'
     | '/tea'
     | '/api/public/jobs/draw-alerts'
+    | '/api/public/jobs/overdue-reminders'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/statement'
     | '/tea'
     | '/api/public/jobs/draw-alerts'
+    | '/api/public/jobs/overdue-reminders'
   id:
     | '__root__'
     | '/'
@@ -145,6 +157,7 @@ export interface FileRouteTypes {
     | '/statement'
     | '/tea'
     | '/api/public/jobs/draw-alerts'
+    | '/api/public/jobs/overdue-reminders'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,6 +171,7 @@ export interface RootRouteChildren {
   StatementRoute: typeof StatementRoute
   TeaRoute: typeof TeaRoute
   ApiPublicJobsDrawAlertsRoute: typeof ApiPublicJobsDrawAlertsRoute
+  ApiPublicJobsOverdueRemindersRoute: typeof ApiPublicJobsOverdueRemindersRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -232,6 +246,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsDrawAlertsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/overdue-reminders': {
+      id: '/api/public/jobs/overdue-reminders'
+      path: '/api/public/jobs/overdue-reminders'
+      fullPath: '/api/public/jobs/overdue-reminders'
+      preLoaderRoute: typeof ApiPublicJobsOverdueRemindersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -246,6 +267,7 @@ const rootRouteChildren: RootRouteChildren = {
   StatementRoute: StatementRoute,
   TeaRoute: TeaRoute,
   ApiPublicJobsDrawAlertsRoute: ApiPublicJobsDrawAlertsRoute,
+  ApiPublicJobsOverdueRemindersRoute: ApiPublicJobsOverdueRemindersRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

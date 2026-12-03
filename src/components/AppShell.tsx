@@ -5,6 +5,7 @@ import { BookOpen, ClipboardCheck, Coffee, Disc3, HandCoins, LayoutDashboard, Lo
 import logo from "@/assets/sauhrida-logo.png.asset.json";
 import { StaffLoginDialog } from "./StaffLoginDialog";
 import { LiveDrawAlert } from "./live/LiveDrawAlert";
+import { OverdueReminder } from "./live/OverdueReminder";
 import { DrawAlertsBell } from "./live/DrawAlertsToggle";
 import { Landing } from "./landing/Landing";
 import { Button } from "./ui/button";
@@ -173,6 +174,7 @@ function SignedInShell({ children }: { children: ReactNode }) {
 
       <StaffLoginDialog open={open} onOpenChange={setOpen} />
       <LiveDrawAlert />
+      <OverdueReminder />
     </div>
   );
 }

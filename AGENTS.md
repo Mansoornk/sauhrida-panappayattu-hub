@@ -46,3 +46,4 @@ use the editor.
 
 - ActivityProvider gates Query focus/network and the sole realtime channel on hidden/idle state; foreground interaction resumes and refreshes cached data. Why: background or unattended views must not keep polling or subscriptions alive.
 - Member presence is recorded by authenticated event-driven calls with a short client throttle, never heartbeats; only Admin can read the recent-active count. Why: minimize writes and keep member activity private.
+- Overdue reminders: daily 03:30 UTC (9:00 IST) cron `/api/public/jobs/overdue-reminders` uses `findOverdue` (`overdue.server.ts`, rule `overdueMemberIds`) and claims the day via `payatt_months.overdue_alert_last_date`; the in-app banner shows once per IST day per device. Why: no double sends, and paid/published stops alerts automatically.

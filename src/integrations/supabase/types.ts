@@ -302,6 +302,8 @@ export type Database = {
           id: string
           ledger_published: boolean
           month: string
+          overdue_alert_last_date: string | null
+          overdue_alerts_enabled: boolean
           payatt_date: string
           published_at: string | null
           tea_menu: string[]
@@ -322,6 +324,8 @@ export type Database = {
           id?: string
           ledger_published?: boolean
           month: string
+          overdue_alert_last_date?: string | null
+          overdue_alerts_enabled?: boolean
           payatt_date: string
           published_at?: string | null
           tea_menu?: string[]
@@ -341,6 +345,8 @@ export type Database = {
           id?: string
           ledger_published?: boolean
           month?: string
+          overdue_alert_last_date?: string | null
+          overdue_alerts_enabled?: boolean
           payatt_date?: string
           published_at?: string | null
           tea_menu?: string[]

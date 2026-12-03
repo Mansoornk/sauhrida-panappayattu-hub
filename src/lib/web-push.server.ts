@@ -127,8 +127,8 @@ export type PushTarget = { endpoint: string; p256dh: string | null; auth: string
 /** Sends one notification. Returns the push service's HTTP status (404/410 = subscription gone). */
 export async function sendPush(
   sub: PushTarget,
-  message: { title: string; body: string; url: string },
-  opts: { subject: string; ttlSeconds?: number },
+  message: { title: string; body: string; url: string; tag?: string },
+  opts: { subject: string; ttlSeconds?: number; topic?: string },
 ): Promise<number> {
   if (!isPushServiceEndpoint(sub.endpoint)) return 410;
   const keys = await getVapidKeys();
@@ -136,7 +136,7 @@ export async function sendPush(
     Authorization: await vapidAuthHeader(sub.endpoint, keys, opts.subject),
     TTL: String(opts.ttlSeconds ?? 120),
     Urgency: "high",
-    Topic: "live-draw",
+    Topic: opts.topic ?? "live-draw",
   };
   let body: Uint8Array | undefined;
   if (sub.p256dh && sub.auth) {
