@@ -1,3 +1,4 @@
+import { isPushServiceEndpoint } from "./push-endpoint";
 // Server-only Web Push (RFC 8291 payload encryption + RFC 8292 VAPID) on WebCrypto.
 // The VAPID key pair is derived from the VAPID_SEED secret, so no key files are stored.
 const enc = new TextEncoder();
@@ -129,6 +130,7 @@ export async function sendPush(
   message: { title: string; body: string; url: string },
   opts: { subject: string; ttlSeconds?: number },
 ): Promise<number> {
+  if (!isPushServiceEndpoint(sub.endpoint)) return 410;
   const keys = await getVapidKeys();
   const headers: Record<string, string> = {
     Authorization: await vapidAuthHeader(sub.endpoint, keys, opts.subject),

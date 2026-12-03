@@ -1,0 +1,1 @@
+REVOKE ALL ON public.role_pins, public.payatt_events, public.payatt_months FROM anon, authenticated;

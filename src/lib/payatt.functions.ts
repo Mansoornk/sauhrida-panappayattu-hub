@@ -1,3 +1,4 @@
+import { isPushServiceEndpoint } from "./push-endpoint";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
@@ -38,7 +39,7 @@ const monthKey = z.string().regex(/^\d{4}-\d{2}-01$/, "Invalid month");
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const tokenSchema = z.string().min(10).max(2000);
 /** Receipt links are short-lived so access ends soon after a desk is reassigned. */
-const SCREENSHOT_URL_TTL_S = 120;
+const SCREENSHOT_URL_TTL_S = 30;
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -1287,7 +1288,7 @@ export const getPushPublicKey = createServerFn({ method: "GET" }).handler(async 
 });
 
 const pushSubscription = z.object({
-  endpoint: z.string().url().max(1000).startsWith("https://"),
+  endpoint: z.string().url().max(1000).refine(isPushServiceEndpoint, "Unsupported push service"),
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 });
 
