@@ -169,16 +169,17 @@ function DrawPage() {
       </PageTitle>
 
       <section className="rounded-3xl bg-emerald-gradient p-5 text-center text-primary-foreground shadow-card">
-        <p className="text-xs uppercase tracking-[0.2em] text-gold-soft">{formatMonth(live.month.month)}</p>
-        <p className="mt-1 text-sm">
+        <p className="text-xs uppercase tracking-[0.2em] text-gold-soft">Live Lucky Wheel Draw for {formatMonth(live.month.month)}</p>
+        <p className="mt-1 text-lg font-bold">{lotteryEvents.map((e) => deskLabel(e.event_no).en).join(" & ")}</p>
+        {live.month.draw_at && <p className="mt-1 text-sm text-gold-soft">Scheduled: {formatDrawAt(live.month.draw_at)}</p>}
+        <p className="mt-2 text-sm">
           {lotteryEvents.length === 2
-            ? "Two lottery desks: Spin 1 picks Desk 1, then Spin 2 picks Desk 2 from the rest."
-            : `${deskLabel(lotteryEvents[0]!.event_no).en} is picked by the lucky wheel.`}
+            ? "Two sequential winners: Spin 1 picks Desk 1, then Spin 2 picks Desk 2 from the rest."
+            : `${deskLabel(lotteryEvents[0]!.event_no).en} gets one lucky-wheel winner.`}
         </p>
         {(live.phase === "countdown" || live.phase === "alert") && live.month.draw_at && (
           <>
-            <p className="font-ml mt-3 text-sm text-gold-soft">അടുത്ത നറുക്കെടുപ്പ് സമയം · {formatDrawAt(live.month.draw_at)}</p>
-            <p className="mt-1 flex items-center justify-center gap-2 font-mono text-4xl font-extrabold tabular-nums">
+            <p className="mt-3 flex items-center justify-center gap-2 font-mono text-4xl font-extrabold tabular-nums">
               <Timer className="size-7 text-gold-soft" /> {formatCountdown(live.msLeft)}
             </p>
             <p className="mt-1 text-xs text-primary-foreground/75">The spin button unlocks for everyone at zero.</p>

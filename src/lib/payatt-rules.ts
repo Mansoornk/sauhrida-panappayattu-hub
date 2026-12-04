@@ -11,6 +11,41 @@ export type Role = "member" | "admin";
 export type ContributionStatus = "pending" | "verified" | "rejected";
 export type PriorityReason = "health" | "marriage" | "house" | "debt" | "other";
 export type SelectionType = "priority" | "lottery";
+export type LotteryDeskSlots = "desk_1" | "desk_2" | "both" | "none";
+
+export const LOTTERY_DESK_SLOT_LABELS: Record<LotteryDeskSlots, string> = {
+  desk_1: "Payattu Desk 1 only (Lottery)",
+  desk_2: "Payattu Desk 2 only (Lottery)",
+  both: "Both Payattu Desk 1 & Desk 2 (Lottery)",
+  none: "None — both desks via Priority Request",
+};
+
+/** The wheel draws only these desk numbers, always in ascending order. */
+export function lotteryDeskNumbers(slots: LotteryDeskSlots): number[] {
+  return slots === "desk_1" ? [1] : slots === "desk_2" ? [2] : slots === "both" ? [1, 2] : [];
+}
+
+export function lotteryDeskSlotsProblem(monthKey: string, slots: LotteryDeskSlots): string | null {
+  if (maxEventsForMonth(monthKey) === 1 && (slots === "desk_2" || slots === "both"))
+    return "October has only Payattu Desk 1";
+  return null;
+}
+
+/** Keep the cycle-level setting aligned when an individual desk is edited or removed. */
+export function lotterySlotsFromEvents(
+  monthKey: string,
+  events: Pick<EventLike, "event_no" | "selection_type">[],
+): LotteryDeskSlots {
+  const numbers = events.filter((e) => e.selection_type === "lottery").map((e) => e.event_no);
+  if (numbers.includes(1)) return maxEventsForMonth(monthKey) > 1 && numbers.includes(2) ? "both" : "desk_1";
+  if (maxEventsForMonth(monthKey) > 1 && numbers.includes(2)) return "desk_2";
+  return "none";
+}
+
+export function lotteryDeskSlotsSummary(slots: LotteryDeskSlots): string {
+  const numbers = lotteryDeskNumbers(slots);
+  return numbers.length ? numbers.map((no) => deskLabel(no).en).join(" & ") : "No lottery desks";
+}
 
 export const REASON_LABELS: Record<PriorityReason, { en: string; ml: string }> = {
   health: { en: "Medical", ml: "ചികിത്സ" },
@@ -515,8 +550,11 @@ export function liveDrawPhase<E extends EventLike & { id: string }, D extends Li
   override?: boolean;
   events: E[];
   draws: D[];
+  lotterySlots?: LotteryDeskSlots;
 }): { phase: LivePhase; target: E | null; msLeft: number; spinning: D | null; gapLeft: number } {
-  const { now, drawAt, events, draws } = opts;
+  const { now, drawAt, draws } = opts;
+  const selectedDesks = opts.lotterySlots ? new Set(lotteryDeskNumbers(opts.lotterySlots)) : null;
+  const events = selectedDesks ? opts.events.filter((e) => selectedDesks.has(e.event_no)) : opts.events;
   const ids = new Set(events.map((e) => e.id));
   const monthDraws = draws.filter((d) => ids.has(d.event_id));
   const spinning =
@@ -543,6 +581,7 @@ export function liveSpinProblem<E extends EventLike & { id: string }, D extends 
   override?: boolean;
   events: E[];
   draws: D[];
+  lotterySlots?: LotteryDeskSlots;
   eventId: string;
 }): string | null {
   const s = liveDrawPhase(opts);

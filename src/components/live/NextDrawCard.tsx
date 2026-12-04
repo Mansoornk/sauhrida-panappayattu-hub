@@ -32,10 +32,10 @@ export function NextDrawCard() {
               ({live.phase === "done" ? "Lucky Draw Result" : "Next Live Draw Time"})
             </span>
           </h2>
-          <p className="text-xs text-muted-foreground">
-            {formatMonth(live.month.month)} ·{" "}
-            {lotteryEvents.map((e) => deskLabel(e.event_no).en).join(" then ")}
+          <p className="text-xs font-semibold text-muted-foreground">
+            Live Lucky Wheel Draw for {formatMonth(live.month.month)} — {lotteryEvents.map((e) => deskLabel(e.event_no).en).join(" & ")}
           </p>
+          {live.month.draw_at && <p className="mt-1 text-xs text-muted-foreground">Scheduled: {formatDrawAt(live.month.draw_at)}</p>}
         </div>
       </div>
 

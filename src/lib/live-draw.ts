@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SNAPSHOT_KEY, type Snapshot } from "./queries";
 import { useAppActive } from "./activity";
-import { liveDrawPhase, todayIST } from "./payatt-rules";
+import { liveDrawPhase, lotteryDeskNumbers, todayIST, type LotteryDeskSlots } from "./payatt-rules";
 
 /** Ticking clock; null until mounted so server and browser render the same HTML. */
 export function useNow(intervalMs = 1000): number | null {
@@ -25,9 +25,17 @@ export function useNow(intervalMs = 1000): number | null {
 function pickLiveMonth(snap: Snapshot, today: string) {
   const lotteryMonths = new Set(snap.events.filter((e) => e.selection_type === "lottery").map((e) => e.month));
   const upcoming = snap.months
-    .filter((m) => lotteryMonths.has(m.month) && m.payatt_date >= today)
+    .filter((m) => m.lottery_desk_slots !== "none" && lotteryMonths.has(m.month) && m.payatt_date >= today)
     .sort((a, b) => a.payatt_date.localeCompare(b.payatt_date));
-  return upcoming.find((m) => m.draw_at || m.wheel_override) ?? upcoming[0] ?? null;
+  // A completed earlier cycle must not hide a later month's advance draw.
+  const pending = upcoming.filter((m) => {
+    const desks = new Set(lotteryDeskNumbers(m.lottery_desk_slots as LotteryDeskSlots));
+    return snap.events.some(
+      (e) => e.month === m.month && e.selection_type === "lottery" && desks.has(e.event_no) && !e.recipient_member_id,
+    );
+  });
+  const candidates = pending.length ? pending : upcoming;
+  return candidates.find((m) => m.draw_at || m.wheel_override) ?? candidates[0] ?? null;
 }
 
 export function computeLive(snap: Snapshot, now: number) {
@@ -35,7 +43,14 @@ export function computeLive(snap: Snapshot, now: number) {
   if (!month) return null;
   const events = snap.events.filter((e) => e.month === month.month).sort((a, b) => a.event_no - b.event_no);
   const draws = snap.liveDraws.filter((d) => d.month === month.month).sort((a, b) => a.event_no - b.event_no);
-  const state = liveDrawPhase({ now, drawAt: month.draw_at, override: month.wheel_override, events, draws });
+  const state = liveDrawPhase({
+    now,
+    drawAt: month.draw_at,
+    override: month.wheel_override,
+    events,
+    draws,
+    lotterySlots: month.lottery_desk_slots as "desk_1" | "desk_2" | "both" | "none",
+  });
   return { month, events, draws, now, ...state };
 }
 

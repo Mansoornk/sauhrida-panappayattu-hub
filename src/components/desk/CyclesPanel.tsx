@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarDays, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { CalendarDays, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { MemberSelect } from "@/components/MemberSelect";
 import { SelectionBadge } from "@/components/EventCards";
 import { Badge } from "@/components/ui/badge";
@@ -26,9 +26,12 @@ import {
   describeMonthMode,
   formatINR,
   formatMonth,
+  LOTTERY_DESK_SLOT_LABELS,
+  lotteryDeskSlotsSummary,
   maxEventsForMonth,
   MIN_CONTRIBUTION,
   REASON_LABELS,
+  type LotteryDeskSlots,
   type PriorityReason,
   type SelectionType,
 } from "@/lib/payatt-rules";
@@ -86,7 +89,7 @@ export function CyclesPanel({ month, onAddMonth }: { month: string; onAddMonth?:
         )}
       </div>
 
-      <MonthDetails month={month} key={`${month}-${monthRow?.id ?? "new"}`} />
+      <MonthDetails month={month} requests={requests.data ?? []} key={`${month}-${monthRow?.id ?? "new"}`} />
 
       {!monthRow ? (
         <p className="rounded-2xl border border-dashed bg-card p-4 text-center text-sm text-muted-foreground">
@@ -131,14 +134,13 @@ export function CyclesPanel({ month, onAddMonth }: { month: string; onAddMonth?:
   );
 }
 
-function MonthDetails({ month }: { month: string }) {
+function MonthDetails({ month, requests }: { month: string; requests: PriorityRef[] }) {
   const { months } = useSnapshot();
   const { token } = useRole();
   const qc = useQueryClient();
   const save = useServerFn(saveMonth);
   const existing = months.find((m) => m.month === month);
   const events = useMonthEvents(month);
-  const hasLottery = events.some((e) => e.selection_type === "lottery");
   const savedDraw = existing?.draw_at ? drawAtToIST(existing.draw_at) : null;
   const [f, setF] = useState({
     payatt_date: existing?.payatt_date ?? `${month.slice(0, 7)}-28`,
@@ -146,9 +148,17 @@ function MonthDetails({ month }: { month: string }) {
     event_time: existing?.event_time ?? DEFAULT_TIME,
     wheel_override: existing?.wheel_override ?? false,
     overdue_alerts_enabled: existing?.overdue_alerts_enabled ?? true,
+    lottery_desk_slots: (existing?.lottery_desk_slots ?? (maxEventsForMonth(month) === 1 ? "desk_1" : "both")) as LotteryDeskSlots,
   });
+  const hasLottery = f.lottery_desk_slots !== "none";
+  const drawComplete = events.some((e) => e.selection_type === "lottery") && events.filter((e) => e.selection_type === "lottery").every((e) => !!e.recipient_member_id);
   const [draw, setDraw] = useState({ date: savedDraw?.date ?? "", time: savedDraw?.time ?? "15:45" });
+  const [drawEditing, setDrawEditing] = useState(!savedDraw);
   const [busy, setBusy] = useState(false);
+  const reservedDesks = new Set(
+    requests.filter((r) => r.status === "approved" && r.assigned_month === month).map((r) => r.assigned_event_no),
+  );
+  const previousPayattuDay = months.filter((m) => m.month < month).sort((a, b) => b.month.localeCompare(a.month))[0]?.payatt_date;
 
   async function submit() {
     if (!token) return;
@@ -156,8 +166,12 @@ function MonthDetails({ month }: { month: string }) {
     try {
       const draw_at = draw.date && draw.time ? drawAtFromIST(draw.date, draw.time) : null;
       await save({ data: { token, month, ...f, draw_at } });
-      await qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
-      toast.success(`${formatMonth(month)} saved`);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: SNAPSHOT_KEY }),
+        qc.invalidateQueries({ queryKey: ["priority-requests"] }),
+      ]);
+      setDrawEditing(false);
+      toast.success(`${formatMonth(month)} saved · ${lotteryDeskSlotsSummary(f.lottery_desk_slots)}`);
     } catch (e) {
       toast.error(errMsg(e, "Could not save"));
     } finally {
@@ -187,34 +201,92 @@ function MonthDetails({ month }: { month: string }) {
           <Input id="ptime" value={f.event_time} onChange={(e) => setF({ ...f, event_time: e.target.value })} />
         </div>
       </div>
-      <div className="space-y-2 rounded-xl border border-gold/50 bg-gold-soft p-3">
-        <p className="text-sm font-semibold text-accent-foreground">
-          Live lucky wheel draw · <span className="font-ml">നറുക്കെടുപ്പ് സമയം</span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {hasLottery
-            ? "Usually 2–3 days before the gathering. Members get a phone alert 1 minute before, and the wheel unlocks at this time."
-            : "Only needed when a desk this month is picked by lottery."}
-        </p>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <Label htmlFor="ddate">Draw date</Label>
-            <Input id="ddate" type="date" value={draw.date} onChange={(e) => setDraw({ ...draw, date: e.target.value })} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="dtime">Draw time (India)</Label>
-            <Input id="dtime" type="time" value={draw.time} onChange={(e) => setDraw({ ...draw, time: e.target.value })} />
-          </div>
+      <div className="space-y-2 rounded-xl border bg-background p-3">
+        <div>
+          <Label>Lottery Payattu Desk slots</Label>
+          <p className="mt-1 text-xs text-muted-foreground">Choose which desks get a live-wheel winner. Every other desk stays a Priority Request desk.</p>
         </div>
-        {!draw.date && f.payatt_date && hasLottery && (
-          <Button size="sm" variant="outline" onClick={() => setDraw({ ...draw, date: addDays(f.payatt_date, -2) })}>
-            Use {formatDate(addDays(f.payatt_date, -2))}
-          </Button>
-        )}
-        {draw.date && (
-          <Button size="sm" variant="ghost" onClick={() => setDraw({ ...draw, date: "" })}>
-            Clear draw time
-          </Button>
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Lottery Payattu Desk slots">
+          {(Object.keys(LOTTERY_DESK_SLOT_LABELS) as LotteryDeskSlots[])
+            .filter((slots) => maxEventsForMonth(month) > 1 || slots === "desk_1" || slots === "none")
+            .map((slots) => {
+              const reservedConflict =
+                (slots === "desk_1" || slots === "both") && reservedDesks.has(1)
+                  ? true
+                  : (slots === "desk_2" || slots === "both") && reservedDesks.has(2);
+              return (
+                <button
+                  key={slots}
+                  type="button"
+                  role="radio"
+                  aria-checked={f.lottery_desk_slots === slots}
+                  disabled={drawComplete || reservedConflict}
+                  onClick={() => setF({ ...f, lottery_desk_slots: slots })}
+                  className={cn(
+                    "rounded-xl border p-2.5 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    f.lottery_desk_slots === slots ? "border-gold bg-gold-soft text-accent-foreground" : "bg-background hover:bg-muted",
+                  )}
+                >
+                  {LOTTERY_DESK_SLOT_LABELS[slots]}
+                  {reservedConflict && <span className="mt-1 block font-normal">Reserved for an approved priority request</span>}
+                </button>
+              );
+            })}
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-gold/50 bg-gold-soft p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-accent-foreground">
+              Live lucky wheel draw · <span className="font-ml">നറുക്കെടുപ്പ് സമയം</span>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {hasLottery
+                ? `For ${formatMonth(month)} · ${lotteryDeskSlotsSummary(f.lottery_desk_slots)}. This can be the preceding month's Payattu day; members are alerted 1 minute before.`
+                : "No draw is needed because both desks use Priority Requests."}
+            </p>
+          </div>
+          {savedDraw && !drawComplete && hasLottery && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setDrawEditing((v) => !v)}>
+              <Pencil /> Edit / Reset Draw Date &amp; Time
+            </Button>
+          )}
+        </div>
+        {drawComplete ? (
+          <p className="rounded-xl bg-background p-3 text-xs text-muted-foreground">This draw is complete. Its desk selection and schedule are locked.</p>
+        ) : !hasLottery ? null : !drawEditing && savedDraw && existing?.draw_at ? (
+          <p className="rounded-xl bg-background p-3 text-sm font-semibold text-primary">Scheduled: {formatDate(savedDraw.date)} at {savedDraw.time} (India)</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="ddate">Draw date</Label>
+                <Input id="ddate" type="date" value={draw.date} onChange={(e) => setDraw({ ...draw, date: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="dtime">Draw time (India)</Label>
+                <Input id="dtime" type="time" value={draw.time} onChange={(e) => setDraw({ ...draw, time: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {previousPayattuDay && (
+                <Button size="sm" variant="outline" onClick={() => setDraw({ ...draw, date: previousPayattuDay })}>
+                  Use preceding Payattu day · {formatDate(previousPayattuDay)}
+                </Button>
+              )}
+              {!draw.date && f.payatt_date && (
+                <Button size="sm" variant="outline" onClick={() => setDraw({ ...draw, date: addDays(f.payatt_date, -2) })}>
+                  Use {formatDate(addDays(f.payatt_date, -2))}
+                </Button>
+              )}
+              {draw.date && (
+                <Button size="sm" variant="ghost" onClick={() => setDraw({ date: "", time: "15:45" })}>
+                  Reset to unscheduled
+                </Button>
+              )}
+            </div>
+          </>
         )}
       </div>
       <div className="flex items-center justify-between rounded-xl bg-muted p-3">

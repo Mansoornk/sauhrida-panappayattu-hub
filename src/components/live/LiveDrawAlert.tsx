@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { playChime, useLiveDraw, useLiveDrawSync } from "@/lib/live-draw";
 import { useAppActive } from "@/lib/activity";
 import { useRole } from "@/lib/role-context";
-import { formatCountdown } from "@/lib/payatt-rules";
+import { deskLabel, formatCountdown, formatMonth } from "@/lib/payatt-rules";
 
 const LIVE_PHASES = new Set(["alert", "open", "spinning", "intermission"]);
 
@@ -66,6 +66,9 @@ export function LiveDrawAlert() {
           <BellRing className="mx-auto size-10 animate-bounce text-gold" />
           <p id="live-alert-title" className="font-ml mt-3 text-base font-bold leading-relaxed text-primary">
             🔔 ശ്രദ്ധിക്കുക! ഭാഗ്യചക്ര നറുക്കെടുപ്പ് 1 മിനിറ്റിനകം ആരംഭിക്കുന്നു! ഇപ്പോൾ തന്നെ ലൈവായി പങ്കെടുക്കൂ.
+          </p>
+          <p className="mt-2 text-sm font-semibold text-primary">
+            {formatMonth(live.month.month)} · {live.events.filter((e) => e.selection_type === "lottery").map((e) => deskLabel(e.event_no).en).join(" & ")}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             The lucky wheel draw starts in{" "}

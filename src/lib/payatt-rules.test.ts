@@ -5,6 +5,9 @@ import {
   drawAtToIST,
   liveDrawPhase,
   liveSpinProblem,
+  lotteryDeskNumbers,
+  lotteryDeskSlotsProblem,
+  lotterySlotsFromEvents,
   canSpinWheel,
   cycleMonthNumber,
   cycleMonths,
@@ -272,6 +275,28 @@ describe("Login details message", () => {
   });
 });
 
+describe("cycle lottery desk selection", () => {
+  it("maps Desk 1 only, Desk 2 only, Both and None to the exact wheel slots", () => {
+    expect(lotteryDeskNumbers("desk_1")).toEqual([1]);
+    expect(lotteryDeskNumbers("desk_2")).toEqual([2]);
+    expect(lotteryDeskNumbers("both")).toEqual([1, 2]);
+    expect(lotteryDeskNumbers("none")).toEqual([]);
+  });
+
+  it("keeps October's single cycle on Desk 1", () => {
+    expect(lotteryDeskSlotsProblem("2026-10-01", "desk_2")).not.toBeNull();
+    expect(lotteryDeskSlotsProblem("2026-10-01", "both")).not.toBeNull();
+    expect(lotteryDeskSlotsProblem("2026-10-01", "desk_1")).toBeNull();
+  });
+
+  it("derives the saved cycle choice from individually edited desks", () => {
+    const ev = (event_no: number, selection_type: string) => ({ event_no, selection_type });
+    expect(lotterySlotsFromEvents("2027-01-01", [ev(1, "lottery"), ev(2, "lottery")])).toBe("both");
+    expect(lotterySlotsFromEvents("2027-01-01", [ev(1, "priority"), ev(2, "lottery")])).toBe("desk_2");
+    expect(lotterySlotsFromEvents("2027-01-01", [ev(1, "priority"), ev(2, "priority")])).toBe("none");
+  });
+});
+
 describe("Live lucky wheel", () => {
   const drawAt = drawAtFromIST("2026-12-23", "15:30");
   const at = new Date(drawAt).getTime();
@@ -288,6 +313,28 @@ describe("Live lucky wheel", () => {
     expect(liveDrawPhase({ ...base, now: at - 61_000 }).phase).toBe("countdown");
     expect(liveDrawPhase({ ...base, now: at - 60_000 }).phase).toBe("alert");
     expect(liveDrawPhase({ ...base, now: at }).phase).toBe("open");
+  });
+
+  it("uses only the cycle's chosen lottery desk slots", () => {
+    const state = liveDrawPhase({ now: at, drawAt, events: [d1, d2], draws: [], lotterySlots: "desk_2" });
+    expect(state.phase).toBe("open");
+    expect(state.target?.id).toBe("e2");
+    expect(liveDrawPhase({ now: at, drawAt, events: [d1, d2], draws: [], lotterySlots: "none" }).phase).toBe("none");
+  });
+
+  it("opens January's advance draw on the preceding month's Payattu day", () => {
+    const advanceDrawAt = drawAtFromIST("2026-12-04", "15:45");
+    const januaryDesk = { ...d1, id: "jan-1", month: "2027-01-01" };
+    const state = liveDrawPhase({
+      now: new Date(advanceDrawAt).getTime(),
+      drawAt: advanceDrawAt,
+      events: [januaryDesk],
+      draws: [],
+      lotterySlots: "desk_1",
+    });
+    expect(advanceDrawAt).toBe("2026-12-04T10:15:00.000Z");
+    expect(state.phase).toBe("open");
+    expect(state.target?.month).toBe("2027-01-01");
   });
 
   it("keeps the spin locked before the scheduled time", () => {

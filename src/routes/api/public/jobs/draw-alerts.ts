@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
-import { LIVE_ALERT_MS } from "@/lib/payatt-rules";
+import { LIVE_ALERT_MS, lotteryDeskNumbers, type LotteryDeskSlots } from "@/lib/payatt-rules";
 
 const ALERT_TITLE = "🔔 സൗഹൃദ പണപ്പയറ്റ്";
 const ALERT_BODY = "ഭാഗ്യചക്ര നറുക്കെടുപ്പ് 1 മിനിറ്റിനകം ആരംഭിക്കുന്നു! ഇപ്പോൾ തന്നെ പങ്കെടുക്കൂ.";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/api/public/jobs/draw-alerts")({
         // Fire in the minute before the draw (cron runs on minute boundaries; draws are set to whole minutes).
         const { data: due, error } = await sb
           .from("payatt_months")
-          .select("id, month, draw_at")
+          .select("id, month, draw_at, lottery_desk_slots")
           .is("draw_alert_sent_at", null)
           .gt("draw_at", new Date(now).toISOString())
           .lte("draw_at", new Date(now + LIVE_ALERT_MS + 30_000).toISOString());
@@ -27,13 +27,17 @@ export const Route = createFileRoute("/api/public/jobs/draw-alerts")({
 
         let sent = 0;
         for (const m of due ?? []) {
+          const desks = lotteryDeskNumbers(m.lottery_desk_slots as LotteryDeskSlots);
+          if (!desks.length) continue;
           const { data: pending } = await sb
             .from("payatt_events")
             .select("id")
             .eq("month", m.month)
             .eq("selection_type", "lottery")
+            .in("event_no", desks)
             .is("recipient_member_id", null)
             .limit(1);
+          if (!pending?.length) continue;
           // Claim the alert first so overlapping runs never double-send.
           const claim = await sb
             .from("payatt_months")
@@ -41,7 +45,7 @@ export const Route = createFileRoute("/api/public/jobs/draw-alerts")({
             .eq("id", m.id)
             .is("draw_alert_sent_at", null)
             .select("id");
-          if (!claim.data?.length || !pending?.length) continue;
+          if (!claim.data?.length) continue;
 
           const { data: subs } = await sb.from("push_subscriptions").select("id, endpoint, p256dh, auth");
           const origin = new URL(request.url).origin;

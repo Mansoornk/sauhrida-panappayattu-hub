@@ -28,8 +28,14 @@ import {
   todayIST,
   validateMonthEvents,
   wheelCandidates,
+  liveDrawPhase,
   liveSpinProblem,
+  lotteryDeskNumbers,
+  lotteryDeskSlotsProblem,
+  lotterySlotsFromEvents,
+  maxEventsForMonth,
   LIVE_SPIN_MS,
+  type LotteryDeskSlots,
 } from "./payatt-rules";
 
 import { canEditPriorityRequest, canWithdrawPriorityRequest, priorityDrafts, priorityRequestProblem, priorityReviewProblem } from "./menu-rules";
@@ -66,7 +72,7 @@ export const getSnapshot = createServerFn({ method: "POST" })
         .order("slot_no"),
       sb
         .from("payatt_months")
-        .select("id, month, payatt_date, venue, event_time, draw_at, tea_menu, wheel_override, ledger_published, published_at, overdue_alerts_enabled")
+        .select("id, month, payatt_date, venue, event_time, draw_at, tea_menu, wheel_override, ledger_published, published_at, overdue_alerts_enabled, lottery_desk_slots")
         .order("month", { ascending: false }),
       sb.from("payatt_events").select("*").order("month", { ascending: false }).order("event_no"),
       sb
@@ -596,6 +602,42 @@ async function syncConducted(sb: AdminClient, month: string, previous: (string |
   }
 }
 
+type CycleDeskChange = { id?: string; month: string; event_no: number; selection_type: "priority" | "lottery" };
+
+/** Validate the complete cycle choice before any write, then create/update only the desk types that changed. */
+async function planCycleDeskChanges(sb: AdminClient, month: string, slots: LotteryDeskSlots): Promise<CycleDeskChange[]> {
+  const problem = lotteryDeskSlotsProblem(month, slots);
+  if (problem) throw new Error(problem);
+  const [eventsRes, reservedRes, drawsRes] = await Promise.all([
+    sb.from("payatt_events").select("*").eq("month", month),
+    sb.from("priority_requests").select("assigned_event_no").eq("assigned_month", month).eq("status", "approved"),
+    sb.from("live_draws").select("event_id").eq("month", month),
+  ]);
+  fail(eventsRes.error);
+  fail(reservedRes.error);
+  fail(drawsRes.error);
+  const selected = new Set(lotteryDeskNumbers(slots));
+  const reserved = new Set((reservedRes.data ?? []).map((r) => r.assigned_event_no));
+  const drawn = new Set((drawsRes.data ?? []).map((d) => d.event_id));
+  const changes: CycleDeskChange[] = [];
+  for (let eventNo = 1; eventNo <= maxEventsForMonth(month); eventNo++) {
+    const existing = (eventsRes.data ?? []).find((e) => e.event_no === eventNo);
+    const selectionType = selected.has(eventNo) ? ("lottery" as const) : ("priority" as const);
+    if (selectionType === "lottery" && reserved.has(eventNo))
+      throw new Error(`Payattu Desk ${eventNo} is reserved for an approved priority request`);
+    if (!existing) {
+      // Leave an approved priority reservation as a private prefill for its existing desk editor.
+      if (!reserved.has(eventNo)) changes.push({ month, event_no: eventNo, selection_type: selectionType });
+      continue;
+    }
+    if (existing.selection_type === selectionType) continue;
+    if (existing.recipient_member_id || drawn.has(existing.id))
+      throw new Error(`Payattu Desk ${eventNo} already has a winner or allotted recipient and cannot change type`);
+    changes.push({ id: existing.id, month, event_no: eventNo, selection_type: selectionType });
+  }
+  return changes;
+}
+
 export const saveMonth = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
@@ -608,6 +650,7 @@ export const saveMonth = createServerFn({ method: "POST" })
         draw_at: z.string().datetime({ offset: true }).optional().nullable(),
         wheel_override: z.boolean(),
         overdue_alerts_enabled: z.boolean().optional(),
+        lottery_desk_slots: z.enum(["desk_1", "desk_2", "both", "none"]).optional(),
       })
       .parse(d),
   )
@@ -618,20 +661,59 @@ export const saveMonth = createServerFn({ method: "POST" })
     if (cycleMonthNumber(data.month) < 1) throw new Error("The Payattu timeline starts in October 2026");
     if (cycleMonthNumber(data.month) > 120) throw new Error("Pick a month within the next few years");
     if (monthKeyOf(data.payatt_date) !== data.month) throw new Error("The Payattu date must be in the same month");
+    const slotsProblem = data.lottery_desk_slots ? lotteryDeskSlotsProblem(data.month, data.lottery_desk_slots) : null;
+    if (slotsProblem) throw new Error(slotsProblem);
     const sb = await admin();
+    const { data: existing, error: existingError } = await sb.from("payatt_months").select("*").eq("month", data.month).maybeSingle();
+    fail(existingError);
+    const slotsChanged = !!existing && !!data.lottery_desk_slots && data.lottery_desk_slots !== existing.lottery_desk_slots;
+    const drawChanged = !!existing && data.draw_at !== undefined && data.draw_at !== existing.draw_at;
+    if (existing && (slotsChanged || drawChanged)) {
+      const [eventsRes, drawsRes] = await Promise.all([
+        sb.from("payatt_events").select("*").eq("month", data.month),
+        sb.from("live_draws").select("*").eq("month", data.month),
+      ]);
+      fail(eventsRes.error);
+      fail(drawsRes.error);
+      const state = liveDrawPhase({
+        now: Date.now(),
+        drawAt: existing.draw_at,
+        override: existing.wheel_override,
+        events: eventsRes.data ?? [],
+        draws: drawsRes.data ?? [],
+        lotterySlots: existing.lottery_desk_slots as LotteryDeskSlots,
+      });
+      if (state.phase === "done") throw new Error("This month's lucky wheel draw is complete; its desks and schedule are locked");
+    }
+    const deskChanges = data.lottery_desk_slots ? await planCycleDeskChanges(sb, data.month, data.lottery_desk_slots) : [];
+    const scheduleChanged = !existing || slotsChanged || drawChanged;
     const { error } = await sb.from("payatt_months").upsert(
       {
         month: data.month,
         payatt_date: data.payatt_date,
         venue: data.venue || DEFAULT_VENUE,
         ...(data.event_time !== undefined ? { event_time: data.event_time || DEFAULT_TIME } : {}),
-        ...(data.draw_at !== undefined ? { draw_at: data.draw_at, draw_alert_sent_at: null } : {}),
+        ...(data.draw_at !== undefined ? { draw_at: data.draw_at } : {}),
+        ...(data.lottery_desk_slots !== undefined ? { lottery_desk_slots: data.lottery_desk_slots } : {}),
+        ...(scheduleChanged && (data.draw_at !== undefined || slotsChanged) ? { draw_alert_sent_at: null } : {}),
         wheel_override: data.wheel_override,
         ...(data.overdue_alerts_enabled !== undefined ? { overdue_alerts_enabled: data.overdue_alerts_enabled } : {}),
       },
       { onConflict: "month" },
     );
     fail(error);
+    for (const change of deskChanges) {
+      const row = {
+        month: change.month,
+        event_no: change.event_no,
+        selection_type: change.selection_type,
+        ...(change.selection_type === "lottery" ? { priority_reason: null } : {}),
+      };
+      const res = change.id
+        ? await sb.from("payatt_events").update(row).eq("id", change.id)
+        : await sb.from("payatt_events").insert(row);
+      fail(res.error);
+    }
     return { ok: true };
   });
 
@@ -693,6 +775,11 @@ export const saveEvent = createServerFn({ method: "POST" })
       ? await sb.from("payatt_events").update(row).eq("id", data.id)
       : await sb.from("payatt_events").insert(row);
     fail(res.error);
+    const syncSlots = await sb
+      .from("payatt_months")
+      .update({ lottery_desk_slots: lotterySlotsFromEvents(data.month, next) })
+      .eq("month", data.month);
+    fail(syncSlots.error);
     if (data.id && prev?.recipient_member_id !== row.recipient_member_id) {
       // Admin changed a drawn winner by hand: retire that live-draw record so the desk can be re-drawn.
       await sb.from("live_draws").delete().eq("event_id", data.id);
@@ -715,6 +802,16 @@ export const deleteEvent = createServerFn({ method: "POST" })
     if (count) throw new Error("Clear this Payattu's contribution sheet before removing it");
     const { error } = await sb.from("payatt_events").delete().eq("id", data.id);
     fail(error);
+    const { data: remaining, error: remainingError } = await sb
+      .from("payatt_events")
+      .select("event_no, selection_type")
+      .eq("month", ev.month);
+    fail(remainingError);
+    const syncSlots = await sb
+      .from("payatt_months")
+      .update({ lottery_desk_slots: lotterySlotsFromEvents(ev.month, remaining ?? []) })
+      .eq("month", ev.month);
+    fail(syncSlots.error);
     await syncConducted(sb, ev.month, [ev.recipient_member_id], []);
     return { ok: true };
   });
@@ -1129,6 +1226,7 @@ export const startLiveSpin = createServerFn({ method: "POST" })
       override: m.wheel_override,
       events,
       draws,
+      lotterySlots: m.lottery_desk_slots as LotteryDeskSlots,
       eventId: ev.id,
     });
     if (problem) {

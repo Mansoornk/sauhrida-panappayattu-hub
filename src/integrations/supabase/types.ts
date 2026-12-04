@@ -301,6 +301,7 @@ export type Database = {
           event_time: string | null
           id: string
           ledger_published: boolean
+          lottery_desk_slots: string
           month: string
           overdue_alert_last_date: string | null
           overdue_alerts_enabled: boolean
@@ -323,6 +324,7 @@ export type Database = {
           event_time?: string | null
           id?: string
           ledger_published?: boolean
+          lottery_desk_slots?: string
           month: string
           overdue_alert_last_date?: string | null
           overdue_alerts_enabled?: boolean
@@ -344,6 +346,7 @@ export type Database = {
           event_time?: string | null
           id?: string
           ledger_published?: boolean
+          lottery_desk_slots?: string
           month?: string
           overdue_alert_last_date?: string | null
           overdue_alerts_enabled?: boolean

@@ -82,3 +82,9 @@ Idle protection (Dec 3):
 - [x] Pause polling/realtime when hidden or inactive for 2 minutes; resume on foreground interaction
 - [x] Event-driven member last-seen tracking and Admin active-in-5-minutes count
 - [x] Idle rule tests and browser verification (polling, resume, persisted last-seen and Admin count; subscription lifecycle unit-tested, live socket unavailable in preview)
+
+Advance monthly lucky-wheel setup (Dec 4):
+- [ ] Save Desk 1 / Desk 2 / Both / None on each cycle and synchronize its desks
+- [ ] Schedule and reset a target month's draw independently, including the preceding Payattu day
+- [ ] Label the member Draw page, countdown and alerts with target month, desks and schedule
+- [ ] Test the rules and verify Admin setup plus member countdown without completing a real draw
