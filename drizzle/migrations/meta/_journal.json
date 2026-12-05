@@ -64,6 +64,13 @@
       "when": 1796343898949,
       "tag": "0008_cycle_lottery_desk_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796445129816,
+      "tag": "0009_desk_digital_ledger_approvals",
+      "breakpoints": true
     }
   ]
 }

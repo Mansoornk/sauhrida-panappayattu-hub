@@ -245,8 +245,11 @@ export type Database = {
       }
       payatt_events: {
         Row: {
+          admin_approved_at: string | null
           appeal_note: string | null
           created_at: string
+          desk_verified_at: string | null
+          desk_verified_by: string | null
           event_no: number
           id: string
           month: string
@@ -257,8 +260,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin_approved_at?: string | null
           appeal_note?: string | null
           created_at?: string
+          desk_verified_at?: string | null
+          desk_verified_by?: string | null
           event_no?: number
           id?: string
           month: string
@@ -268,8 +274,11 @@ export type Database = {
           selection_type: string
         }
         Update: {
+          admin_approved_at?: string | null
           appeal_note?: string | null
           created_at?: string
+          desk_verified_at?: string | null
+          desk_verified_by?: string | null
           event_no?: number
           id?: string
           month?: string
@@ -279,6 +288,13 @@ export type Database = {
           selection_type?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "payatt_events_desk_verified_by_fkey"
+            columns: ["desk_verified_by"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payatt_events_recipient_member_id_fkey"
             columns: ["recipient_member_id"]

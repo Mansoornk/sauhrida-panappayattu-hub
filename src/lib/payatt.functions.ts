@@ -400,6 +400,7 @@ export const submitContribution = createServerFn({ method: "POST" })
       .maybeSingle();
     fail(evErr);
     if (!ev) throw new Error("This Payattu no longer exists");
+    if (ev.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     const { data: giver } = await sb.from("members").select("removed_at").eq("id", memberId).maybeSingle();
     if (!giver || giver.removed_at) throw new Error("This member is no longer on the roster");
     if (ev.recipient_member_id === memberId)
@@ -443,6 +444,9 @@ export const submitContribution = createServerFn({ method: "POST" })
       published: false,
     });
     fail(error);
+    // A new payment after sign-off requires the recipient to sign the revised desk again.
+    const resetSignoff = await sb.from("payatt_events").update({ desk_verified_by: null, desk_verified_at: null }).eq("id", ev.id);
+    fail(resetSignoff.error);
     return { ok: true, status: staff ? "verified" : "pending" };
   });
 
@@ -497,6 +501,8 @@ export const reviewContribution = createServerFn({ method: "POST" })
     if (!isAdmin && (!existing || !mine.some((e) => e.id === existing.event_id)))
       throw new Error("This entry belongs to another Payattu Desk");
     if (!existing) throw new Error("This entry no longer exists");
+    const { data: parentEvent } = await sb.from("payatt_events").select("admin_approved_at").eq("id", existing.event_id).maybeSingle();
+    if (parentEvent?.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     if (!isAdmin) {
       if (data.action === "delete") throw new Error("Only the Admin can delete entries");
       if (existing.published) throw new Error("This entry is already published. Only the Admin can change it.");
@@ -551,6 +557,27 @@ export const getConductorDesk = createServerFn({ method: "POST" })
     return { events, contributions };
   });
 
+export const verifyConductorDesk = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ member_token: tokenSchema, event_id: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    const sb = await admin();
+    const acc = await requireMember(sb, data.member_token);
+    const { data: event, error } = await sb.from("payatt_events").select("*").eq("id", data.event_id).maybeSingle();
+    fail(error);
+    if (!event || event.recipient_member_id !== acc.member_id) throw new Error("This is not your Payattu Desk");
+    const { data: rows, error: rowsError } = await sb.from("contributions").select("status").eq("event_id", event.id).neq("status", "rejected");
+    fail(rowsError);
+    if ((rows ?? []).some((r) => r.status === "pending")) throw new Error("Verify every pending payment before signing this desk");
+    if (!(rows ?? []).some((r) => r.status === "verified")) throw new Error("At least one verified payment is needed before signing");
+    const verifiedAt = new Date().toISOString();
+    const signed = await sb
+      .from("payatt_events")
+      .update({ desk_verified_by: acc.member_id, desk_verified_at: verifiedAt })
+      .eq("id", event.id);
+    fail(signed.error);
+    return { ok: true, desk_verified_at: verifiedAt };
+  });
+
 export const publishLedger = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z.object({ token: tokenSchema, month: monthKey, include_pending: z.boolean().optional() }).parse(d),
@@ -558,14 +585,16 @@ export const publishLedger = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireRole(data.token, ["admin"]);
     const sb = await admin();
-    if (data.include_pending) {
-      const v = await sb
-        .from("contributions")
-        .update({ status: "verified", verified_by: "admin", verified_at: new Date().toISOString() })
-        .eq("month", data.month)
-        .eq("status", "pending");
-      fail(v.error);
-    }
+    const { data: events, error: eventsError } = await sb.from("payatt_events").select("*").eq("month", data.month).order("event_no");
+    fail(eventsError);
+    if (!events?.length) throw new Error("Set up this month's Payattu Desks before publishing");
+    const pending = await sb.from("contributions").select("id", { count: "exact", head: true }).eq("month", data.month).eq("status", "pending");
+    fail(pending.error);
+    if (pending.count) throw new Error("Verify all pending payments and ask each desk recipient to sign before publishing");
+    const unsigned = events.filter((e) => !e.recipient_member_id || !e.desk_verified_by || !e.desk_verified_at);
+    if (unsigned.length)
+      throw new Error(`Recipient sign-off is still needed for ${unsigned.map((e) => `Payattu Desk ${e.event_no}`).join(" and ")}`);
+    const now = new Date().toISOString();
     const upd = await sb
       .from("contributions")
       .update({ published: true })
@@ -573,12 +602,14 @@ export const publishLedger = createServerFn({ method: "POST" })
       .eq("status", "verified")
       .select("id");
     fail(upd.error);
+    const approved = await sb.from("payatt_events").update({ admin_approved_at: now }).eq("month", data.month);
+    fail(approved.error);
     const m = await sb
       .from("payatt_months")
-      .update({ ledger_published: true, published_at: new Date().toISOString() })
+      .update({ ledger_published: true, published_at: now })
       .eq("month", data.month);
     fail(m.error);
-    return { ok: true, count: upd.data?.length ?? 0 };
+    return { ok: true, count: upd.data?.length ?? 0, approved_desks: events.map((e) => e.id) };
   });
 
 /* ---------------- Payattu cycles (admin) ---------------- */
@@ -746,6 +777,7 @@ export const saveEvent = createServerFn({ method: "POST" })
     if (reserved && (data.recipient_member_id !== reserved.request.member_id || data.selection_type !== "priority"))
       throw new Error("This desk is reserved for an approved priority request");
     if (data.id && !prev) throw new Error("This Payattu no longer exists");
+    if (prev?.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     const row = {
       month: data.month,
       event_no: data.event_no,
@@ -795,6 +827,7 @@ export const deleteEvent = createServerFn({ method: "POST" })
     const sb = await admin();
     const { data: ev } = await sb.from("payatt_events").select("*").eq("id", data.id).maybeSingle();
     if (!ev) return { ok: true };
+    if (ev.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     const { count } = await sb
       .from("contributions")
       .select("id", { count: "exact", head: true })
@@ -843,6 +876,7 @@ export const saveContributionSheet = createServerFn({ method: "POST" })
     const sb = await admin();
     const { data: ev } = await sb.from("payatt_events").select("*").eq("id", data.event_id).maybeSingle();
     if (!ev) throw new Error("This Payattu no longer exists");
+    if (ev.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     const { data: existing, error } = await sb
       .from("contributions")
       .select("id, member_id, amount, status")

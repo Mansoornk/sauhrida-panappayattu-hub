@@ -325,6 +325,24 @@ export function eventTotal(
     .reduce((s, c) => s + c.amount, 0);
 }
 
+/** Stable, non-sequential reference printed on the signed desk ledger. */
+export function digitalVerificationReference(eventId: string, monthKey: string, deskNo: number): string {
+  const suffix = eventId.replace(/-/g, "").slice(0, 6).toUpperCase();
+  return `VER-${monthKey.slice(0, 7).replace("-", "")}-DESK${deskNo}-${suffix}`;
+}
+
+export function formatIstDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST_TIMEZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(iso));
+}
+
 export type PassbookRow = {
   event_id: string;
   month: string;

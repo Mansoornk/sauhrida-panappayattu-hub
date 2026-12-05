@@ -57,3 +57,34 @@ export function overdueMemberIds(today: string, month: OverdueMonthRef, desks: D
     (id) => !hosts.has(id) && desks.some((d) => !contributions.some((c) => c.member_id === id && c.event_id === d.id && (c.status === "pending" || c.status === "verified"))),
   );
 }
+
+export type SignedLedgerRef = {
+  desk_verified_by: string | null;
+  desk_verified_at: string | null;
+  admin_approved_at: string | null;
+};
+
+/** A conductor sees the final signed PDF only after recipient sign-off AND Admin approval. */
+export function canViewSignedLedger(event: SignedLedgerRef): boolean {
+  return !!(event.desk_verified_by && event.desk_verified_at && event.admin_approved_at);
+}
+
+export function deskSignoffProblem(rows: { status: string }[]): string | null {
+  if (rows.some((r) => r.status === "pending")) return "Verify every pending payment before signing this desk";
+  if (!rows.some((r) => r.status === "verified")) return "At least one verified payment is needed before signing";
+  return null;
+}
+
+export type PriorityPdfRequest = {
+  id: string;
+  status: string;
+  preferred_month: string | null;
+  created_at: string;
+};
+
+/** Only pending committee decisions for the selected cycle, oldest submission first. */
+export function priorityRequestsUnderReview<T extends PriorityPdfRequest>(rows: T[], month: string): T[] {
+  return rows
+    .filter((r) => r.status === "under_review" && r.preferred_month === month)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
