@@ -84,7 +84,14 @@ Idle protection (Dec 3):
 - [x] Idle rule tests and browser verification (polling, resume, persisted last-seen and Admin count; subscription lifecycle unit-tested, live socket unavailable in preview)
 
 Advance monthly lucky-wheel setup (Dec 4):
-- [ ] Save Desk 1 / Desk 2 / Both / None on each cycle and synchronize its desks
-- [ ] Schedule and reset a target month's draw independently, including the preceding Payattu day
-- [ ] Label the member Draw page, countdown and alerts with target month, desks and schedule
-- [ ] Test the rules and verify Admin setup plus member countdown without completing a real draw
+- [x] Save Desk 1 / Desk 2 / Both / None on each cycle and synchronize its desks
+- [x] Schedule and reset a target month's draw independently, including the preceding Payattu day
+- [x] Label the member Draw page, countdown and alerts with target month, desks and schedule
+- [x] Test the rules and verify Admin setup plus member countdown without completing a real draw
+
+Signed desk ledgers + priority-request PDFs (Dec 5):
+- [ ] Generate one standalone published ledger PDF per desk with recipient verification and Admin approval stamps
+- [ ] Track desk-recipient verification and per-desk Admin approval timestamps
+- [ ] Show a conductor's final signed ledger only after Admin approval and publication
+- [ ] Generate, download and share an Under Admin Review-only priority-request PDF with Unicode text
+- [ ] Test PDF contents, visibility rules, downloads and sharing fallback
