@@ -23,9 +23,7 @@ const INK = rgb(0.12, 0.15, 0.14);
 const MUTED = rgb(0.37, 0.4, 0.38);
 const PALE = rgb(0.98, 0.96, 0.89);
 const LINE = rgb(0.84, 0.82, 0.74);
-
-type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
-
+type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number; logo?: any };
 async function context(): Promise<Context> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -61,10 +59,20 @@ async function context(): Promise<Context> {
     return newPage;
   }) as typeof doc.addPage;
 
+  let logo: any = undefined;
+  try {
+    const logoRes = await fetch("/icon-192.png");
+    if (logoRes.ok) {
+      logo = await doc.embedPng(await logoRes.arrayBuffer());
+    }
+  } catch {
+    // Ignore if emblem fails to load
+  }
+
   const page = doc.addPage([WIDTH, HEIGHT]);
-  return { doc, font, page, y: HEIGHT - MARGIN };
+  return { doc, font, page, y: HEIGHT - MARGIN, logo };
 }
-function bytesBlob(bytes: Uint8Array): Blob {
+ function bytesBlob(bytes: Uint8Array): Blob {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return new Blob([buffer], { type: "application/pdf" });
@@ -122,16 +130,23 @@ function text(c: Context, value: string, opts: { size?: number; width?: number; 
     c.y -= leading;
   }
 }
-
 function header(c: Context, eyebrow: string, cycle: string) {
-  text(c, "സൗഹൃദ പണപ്പയറ്റ്", { size: 20, color: GREEN, leading: 25 });
-  text(c, "Sir Syed College, Taliparamba", { size: 11, color: GREEN, leading: 17 });
+  const titleX = c.logo ? MARGIN + 52 : MARGIN;
+  if (c.logo) {
+    c.page.drawImage(c.logo, {
+      x: MARGIN,
+      y: c.y - 26,
+      width: 42,
+      height: 42,
+    });
+  }
+  text(c, "സൗഹൃദ പണപ്പയറ്റ്", { x: titleX, size: 20, color: GREEN, leading: 25 });
+  text(c, "Sir Syed College, Taliparamba", { x: titleX, size: 11, color: GREEN, leading: 19 });
   text(c, eyebrow, { size: 9, color: GOLD, leading: 15 });
   text(c, cycle, { size: 15, color: INK, leading: 22 });
   c.page.drawLine({ start: { x: MARGIN, y: c.y }, end: { x: WIDTH - MARGIN, y: c.y }, thickness: 1.5, color: GOLD });
   c.y -= 18;
 }
-
 export type DeskLedgerPdfInput = {
   event: SignedLedgerRef & {
     id: string;
