@@ -94,4 +94,14 @@ Signed desk ledgers + priority-request PDFs (Dec 5):
 - [ ] Track desk-recipient verification and per-desk Admin approval timestamps
 - [ ] Show a conductor's final signed ledger only after Admin approval and publication
 - [ ] Generate, download and share an Under Admin Review-only priority-request PDF with Unicode text
+- [ ] Verify locks are exact per month + desk, with no global/cross-month trigger or mislabeled database errors
+- [ ] Add Admin per-desk Unlock for Edits; hide only that desk's PDF until republished
+- [ ] Preserve Admin verify/reject/delete and conductor status-only verification before final approval
 - [ ] Test PDF contents, visibility rules, downloads and sharing fallback
+
+Member bulletin, tea and draw sharing (Dec 6):
+- [ ] Community Bulletin: IST notice/reflection windows, 24 local bilingual quotes, deterministic day selection and arrows
+- [ ] Tea invitation and saved menu for all members only when date and both desks are confirmed; on-demand read, no polling
+- [ ] Draw invitation deep link to /?tab=draw and direct WhatsApp sharing from Admin and Draw
+- [ ] Persistent official result boxes on Draw and Pool with winner slots, spinner and IST time; direct result sharing
+- [ ] Test all new rules and verify member-facing screens without background polling

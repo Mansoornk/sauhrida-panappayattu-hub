@@ -3,8 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, ClipboardCheck, ImageIcon, Loader2, Plus, X } from "lucide-react";
+import { Check, ClipboardCheck, ImageIcon, Loader2, Plus, ShieldCheck, X } from "lucide-react";
 import { PageTitle } from "@/components/AppShell";
+import { DeskLedgerPdfButtons } from "@/components/DeskLedgerPdfButton";
 import { MemberSelect } from "@/components/MemberSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,8 @@ import { Label } from "@/components/ui/label";
 import { conductorDeskQuery, SNAPSHOT_KEY, type ConductorDesk } from "@/lib/queries";
 import { useMemberMap, useSnapshot } from "@/lib/use-payatt";
 import { useRole } from "@/lib/role-context";
-import { reviewContribution, submitContribution } from "@/lib/payatt.functions";
+import { reviewContribution, submitContribution, verifyConductorDesk } from "@/lib/payatt.functions";
+import { canViewSignedLedger, deskSignoffProblem } from "@/lib/menu-rules";
 import { deskLabel, formatINR, formatMonth, isValidAmount, isValidUtr, MIN_CONTRIBUTION } from "@/lib/payatt-rules";
 
 export const Route = createFileRoute("/conductor")({
@@ -72,12 +74,30 @@ function DeskLedger({ event, rows }: { event: DeskEvent; rows: Row[] }) {
   const memberMap = useMemberMap();
   const qc = useQueryClient();
   const review = useServerFn(reviewContribution);
+  const verifyDesk = useServerFn(verifyConductorDesk);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false);
   const [adding, setAdding] = useState(false);
   const live = rows.filter((r) => r.status !== "rejected");
   const pending = rows.filter((r) => r.status === "pending");
   const verified = rows.filter((r) => r.status === "verified");
+  const locked = !!event.admin_approved_at;
+  const signoffProblem = deskSignoffProblem(live);
   const sum = (a: Row[]) => a.reduce((s, r) => s + r.amount, 0);
+
+  async function signDesk() {
+    if (!member) return;
+    setSigning(true);
+    try {
+      await verifyDesk({ data: { member_token: member.token, event_id: event.id } });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["conductor-desk"] }), qc.invalidateQueries({ queryKey: SNAPSHOT_KEY })]);
+      toast.success("Desk payments verified and digitally signed");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not sign this desk");
+    } finally {
+      setSigning(false);
+    }
+  }
 
   async function act(id: string, action: "verify" | "reject") {
     if (!member) return;
@@ -102,9 +122,11 @@ function DeskLedger({ event, rows }: { event: DeskEvent; rows: Row[] }) {
           </p>
           <h2 className="text-lg font-bold text-primary">{formatMonth(event.month)}</h2>
         </div>
-        <Button size="sm" variant="gold" onClick={() => setAdding((v) => !v)}>
-          <Plus /> Add cash / UPI entry
-        </Button>
+        {!locked && (
+          <Button size="sm" variant="gold" onClick={() => setAdding((v) => !v)}>
+            <Plus /> Add cash / UPI entry
+          </Button>
+        )}
       </div>
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-2xl bg-warning-soft p-2 text-warning">
@@ -124,7 +146,29 @@ function DeskLedger({ event, rows }: { event: DeskEvent; rows: Row[] }) {
         Only your own desk is shown. Verified entries go live once the Admin publishes the ledger.
       </p>
 
-      {adding && <AddEntry event={event} taken={new Set(live.map((r) => r.member_id))} onDone={() => setAdding(false)} />}
+      <div className="space-y-2 rounded-2xl border border-gold/40 bg-gold-soft p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-accent-foreground">Digital desk verification</p>
+            <p className="text-xs text-muted-foreground">
+              {event.desk_verified_at ? "You have signed this desk's verified payments." : "Sign only after every pending payment has been checked."}
+            </p>
+          </div>
+          {!event.desk_verified_at && (
+            <Button size="sm" variant="outline" disabled={!!signoffProblem || signing} onClick={signDesk}>
+              {signing ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Verify all &amp; sign desk
+            </Button>
+          )}
+        </div>
+        {!event.desk_verified_at && signoffProblem && <p className="text-xs text-warning">{signoffProblem}.</p>}
+        {canViewSignedLedger(event) ? (
+          <DeskLedgerPdfButtons event={event} rows={rows} />
+        ) : (
+          <p className="text-xs text-muted-foreground">The final signed PDF stays hidden until your sign-off and the Admin's publication are both complete.</p>
+        )}
+      </div>
+
+      {adding && !locked && <AddEntry event={event} taken={new Set(live.map((r) => r.member_id))} onDone={() => setAdding(false)} />}
 
       {rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">No entries yet.</p>
@@ -156,7 +200,7 @@ function DeskLedger({ event, rows }: { event: DeskEvent; rows: Row[] }) {
                   </div>
                   <p className="text-lg font-bold text-primary">{formatINR(r.amount)}</p>
                 </div>
-                {!r.published && (
+                {!locked && !r.published && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {r.screenshot_url && (
                       <Button asChild size="sm" variant="ghost">

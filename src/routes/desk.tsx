@@ -9,7 +9,6 @@ import {
   Check,
   ClipboardCheck,
   Download,
-  ExternalLink,
   FileText,
   ImageIcon,
   KeyRound,
@@ -22,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { PageTitle } from "@/components/AppShell";
+import { DeskLedgerPdfButtons } from "@/components/DeskLedgerPdfButton";
 import { MemberSelect } from "@/components/MemberSelect";
 import { StaffLoginDialog } from "@/components/StaffLoginDialog";
 import { CyclesPanel } from "@/components/desk/CyclesPanel";
@@ -34,16 +34,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { deskDataQuery, SNAPSHOT_KEY, type DeskContribution, type Member } from "@/lib/queries";
+import { deskDataQuery, SNAPSHOT_KEY, type DeskContribution, type Member, type PayattEvent } from "@/lib/queries";
 import { useActiveMonth, useCycleMonthOptions, useMemberMap, useSnapshot } from "@/lib/use-payatt";
 import { useRole } from "@/lib/role-context";
-import { addMember, changePin, publishLedger, removeMember, reviewContribution, updateMember } from "@/lib/payatt.functions";
+import { addMember, changePin, publishLedger, removeMember, reviewContribution, unlockDeskForEdits, updateMember } from "@/lib/payatt.functions";
 import {
   buildLoginShareText,
   CYCLE_START_MONTH,
   cycleMonthNumber,
   deskLabel,
   formatINR,
+  formatIstDateTime,
   formatMonth,
   freeSlots,
   nextCycleMonth,
@@ -149,7 +150,7 @@ function DeskPage() {
           <LoginsPanel />
         </TabsContent>
         <TabsContent value="requests">
-          <RequestsPanel />
+          <RequestsPanel month={month} />
         </TabsContent>
         <TabsContent value="members">
           <MembersPanel />
@@ -279,17 +280,14 @@ function ReviewPanel({ month }: { month: string }) {
       toast.error("Set up this month in the Cycles tab before publishing.");
       return;
     }
-    const includePending =
-      pending.length > 0 &&
-      confirm(`Also verify the ${pending.length} pending entr${pending.length === 1 ? "y" : "ies"} and publish them now?`);
     setPublishing(true);
     try {
-      const res = await publish({ data: { token, month, include_pending: includePending } });
+      const res = await publish({ data: { token, month, include_pending: false } });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["desk"] }),
         qc.invalidateQueries({ queryKey: SNAPSHOT_KEY }),
       ]);
-      toast.success(`Published ${res.count} verified entr${res.count === 1 ? "y" : "ies"} to the site`);
+      toast.success(`Published ${res.count} verified entr${res.count === 1 ? "y" : "ies"}; each desk's signed PDF is ready below`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not publish");
     } finally {
@@ -326,6 +324,8 @@ function ReviewPanel({ month }: { month: string }) {
           </Button>
         </div>
       )}
+
+      <DeskApprovalStatus month={month} token={token!} events={events.filter((e) => e.month === month)} rows={rows} />
 
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-primary">Entries for {formatMonth(month)}</h2>
@@ -406,6 +406,62 @@ function ReviewPanel({ month }: { month: string }) {
         </ul>
       )}
     </div>
+  );
+}
+
+function DeskApprovalStatus({ month, token, events, rows }: { month: string; token: string; events: PayattEvent[]; rows: DeskContribution[] }) {
+  const memberMap = useMemberMap();
+  const qc = useQueryClient();
+  const unlock = useServerFn(unlockDeskForEdits);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  if (!events.length) return null;
+
+  async function unlockDesk(event: PayattEvent) {
+    if (!confirm(`Unlock ${deskLabel(event.event_no).en} for edits? Its signed PDF will be hidden until you publish it again.`)) return;
+    setBusyId(event.id);
+    try {
+      await unlock({ data: { token, event_id: event.id } });
+      await Promise.all([qc.invalidateQueries({ queryKey: SNAPSHOT_KEY }), qc.invalidateQueries({ queryKey: ["desk"] })]);
+      toast.success(`${deskLabel(event.event_no).en} unlocked; its PDF is hidden until republication`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not unlock this desk");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-3xl border bg-card p-4 shadow-card">
+      <div>
+        <h2 className="font-semibold text-primary">Desk Approval Status</h2>
+        <p className="text-xs text-muted-foreground">Each desk is signed, approved, unlocked and exported independently.</p>
+      </div>
+      {events.map((event) => {
+        const recipient = event.recipient_member_id ? memberMap.get(event.recipient_member_id)?.name : null;
+        return (
+          <div key={event.id} className="space-y-2 rounded-2xl border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{deskLabel(event.event_no).en}{recipient ? ` · ${recipient}` : ""}</p>
+                <p className="text-xs text-muted-foreground">
+                  {event.desk_verified_at ? `Recipient signed: ${formatIstDateTime(event.desk_verified_at)} IST` : "Awaiting recipient sign-off"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {event.admin_approved_at ? `Admin approved: ${formatIstDateTime(event.admin_approved_at)} IST` : "Pending Admin final approval"}
+                </p>
+              </div>
+              {event.admin_approved_at ? <Badge variant="success">Published &amp; locked</Badge> : <Badge variant="warning">Editable</Badge>}
+            </div>
+            {event.admin_approved_at && (
+              <Button size="sm" variant="outline" disabled={busyId === event.id} onClick={() => unlockDesk(event)}>
+                {busyId === event.id ? <Loader2 className="animate-spin" /> : <Lock />} Unlock Desk for Edits
+              </Button>
+            )}
+            <DeskLedgerPdfButtons event={event} rows={rows.filter((r) => r.event_id === event.id)} />
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -746,6 +802,7 @@ function ExportsPanel({ month }: { month: string }) {
   const memberMap = useMemberMap();
   const { events } = useSnapshot();
   const eventMap = new Map(events.map((e) => [e.id, e]));
+  const monthEvents = events.filter((e) => e.month === month).sort((a, b) => a.event_no - b.event_no);
   const desk = useQuery(deskDataQuery(token, month));
   const rows = useMemo(
     () =>
@@ -816,13 +873,19 @@ function ExportsPanel({ month }: { month: string }) {
       </div>
       <div className="rounded-3xl border bg-card p-5 shadow-card">
         <FileText className="size-6 text-gold" />
-        <h3 className="mt-2 font-semibold text-primary">Official A4 statement</h3>
-        <p className="text-sm text-muted-foreground">Print or save as PDF with the society emblem.</p>
-        <Button asChild variant="gold" className="mt-4 w-full">
-          <Link to="/statement" search={{ month }} target="_blank">
-            <ExternalLink /> Open statement
-          </Link>
-        </Button>
+        <h3 className="mt-2 font-semibold text-primary">Signed desk PDFs</h3>
+        <p className="text-sm text-muted-foreground">A separate standalone PDF for each recipient, with no other desk's entries.</p>
+        <div className="mt-4 space-y-3">
+          {monthEvents.map((event) => (
+            <div key={event.id}>
+              <p className="mb-2 text-xs font-semibold">{deskLabel(event.event_no).en}</p>
+              <DeskLedgerPdfButtons event={event} rows={rows.filter((r) => r.event_id === event.id)} />
+              {(!event.desk_verified_at || !event.admin_approved_at) && (
+                <p className="text-xs text-muted-foreground">Available after recipient sign-off and Admin publication.</p>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">Exports are only visible in Admin Mode. Generated {todayIST()}.</p>
     </div>

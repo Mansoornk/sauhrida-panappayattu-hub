@@ -12,6 +12,7 @@ import {
   cycleMonthNumber,
   cycleMonths,
   describeMonthMode,
+  digitalVerificationReference,
   eventsNeedingDraw,
   eventTotal,
   maxEventsForMonth,
@@ -411,5 +412,9 @@ describe("Cycle months and defaults", () => {
   it("uses 03:45 PM at the Sir Syed College Cafeteria by default", () => {
     expect(DEFAULT_TIME).toBe("03:45 PM (ക്ലാസ്സ് സമയത്തിന് ശേഷം)");
     expect(DEFAULT_VENUE).toBe("സർ സയ്യിദ് കോളേജ് കഫറ്റീരിയ (Sir Syed College Cafeteria)");
+  });
+  it("creates a stable desk-specific digital verification reference", () => {
+    expect(digitalVerificationReference("abcdef12-3456-7890-abcd-ef1234567890", "2027-01-01", 1)).toBe("VER-202701-DESK1-ABCDEF");
+    expect(digitalVerificationReference("abcdef12-3456-7890-abcd-ef1234567890", "2027-01-01", 2)).toBe("VER-202701-DESK2-ABCDEF");
   });
 });

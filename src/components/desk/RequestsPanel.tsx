@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { HeartPulse, Loader2, ShieldCheck } from "lucide-react";
+import { Download, HeartPulse, Loader2, Share2, ShieldCheck } from "lucide-react";
 import { PriorityStatusBadge } from "@/components/PriorityRequestCard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,13 +11,17 @@ import { useCycleMonthOptions, useMemberMap } from "@/lib/use-payatt";
 import { SNAPSHOT_KEY } from "@/lib/queries";
 import { useRole } from "@/lib/role-context";
 import { formatDate, formatINR, formatMonth, REASON_LABELS, type PriorityReason } from "@/lib/payatt-rules";
+import { priorityRequestsUnderReview } from "@/lib/menu-rules";
+import { deliverFile, downloadBlob } from "@/lib/file-download";
 
 type Status = "submitted" | "under_review" | "approved" | "declined";
 const ORDER: Record<string, number> = { submitted: 0, under_review: 1, approved: 2, declined: 3, withdrawn: 4 };
+type Request = Awaited<ReturnType<typeof listPriorityRequests>>[number];
 
 /** Committee review of confidential priority requests: evaluate, sort and confirm slots. */
-export function RequestsPanel() {
+export function RequestsPanel({ month }: { month: string }) {
   const { token } = useRole();
+  const memberMap = useMemberMap();
   const list = useServerFn(listPriorityRequests);
   const q = useQuery({
     queryKey: ["priority-requests", token],
@@ -30,9 +34,88 @@ export function RequestsPanel() {
       (a.preferred_month ?? "9999").localeCompare(b.preferred_month ?? "9999") ||
       a.created_at.localeCompare(b.created_at),
   );
+  const reviewRows = useMemo(() => priorityRequestsUnderReview(q.data ?? [], month), [q.data, month]);
+  const requestKey = reviewRows.map((r) => `${r.id}:${r.created_at}:${r.updated_at}`).join("|");
+  const [pdf, setPdf] = useState<Blob | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const filename = `Sauhrida_Priority_Requests_Under_Review_${month.slice(0, 7)}.pdf`;
+
+  useEffect(() => {
+    let cancelled = false;
+    setPdf(null);
+    if (!reviewRows.length) return;
+    setPreparing(true);
+    void (async () => {
+      try {
+        const { generatePriorityRequestsPdf } = await import("@/lib/payatt-pdf");
+        const blob = await generatePriorityRequestsPdf({
+          month,
+          generatedAt: new Date().toISOString(),
+          rows: reviewRows.map((r) => ({
+            id: r.id,
+            memberName: memberMap.get(r.member_id)?.name ?? "Member",
+            requestedMonth: r.preferred_month ?? month,
+            reasonDetails: [
+              `${REASON_LABELS[r.reason as PriorityReason]?.en ?? r.reason} · ${REASON_LABELS[r.reason as PriorityReason]?.ml ?? r.reason}`,
+              r.details?.trim() || "No additional details supplied.",
+            ].join("\n"),
+            supportingDocument: "Not Attached",
+            createdAt: r.created_at,
+          })),
+        });
+        if (!cancelled) setPdf(blob);
+      } catch (e) {
+        if (!cancelled) toast.error(e instanceof Error ? e.message : "Could not prepare the PDF");
+      } finally {
+        if (!cancelled) setPreparing(false);
+      }
+    })();
+    return () => { cancelled = true; };
+    // The request key changes whenever a qualifying request is edited.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, requestKey, memberMap]);
+
+  function download() {
+    if (!pdf) return;
+    downloadBlob(pdf, filename);
+    toast.success("Priority Requests PDF downloaded");
+  }
+
+  async function share() {
+    if (!pdf) return;
+    try {
+      const result = await deliverFile(pdf, filename);
+      toast.success(result === "shared" ? "PDF shared" : "File sharing is unavailable here, so the PDF was downloaded");
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
+      toast.error(e instanceof Error ? e.message : "Could not share the PDF");
+    }
+  }
 
   return (
     <div className="space-y-3">
+      <section className="rounded-2xl border bg-card p-4 shadow-card">
+        <h2 className="font-semibold text-primary">Generate &amp; Share Priority Requests PDF</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{formatMonth(month)} · Under Admin Review only · oldest submission first</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="outline" disabled={!pdf || preparing} onClick={download}>
+            {preparing ? <Loader2 className="animate-spin" /> : <Download />} Download PDF
+          </Button>
+          <Button variant="gold" disabled={!pdf || preparing} onClick={share}>
+            <Share2 /> Share PDF
+          </Button>
+        </div>
+        {!reviewRows.length ? (
+          <p className="mt-2 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
+            No Under Admin Review requests for {formatMonth(month)}. Submitted, approved, declined and withdrawn requests are excluded.
+          </p>
+        ) : preparing || !pdf ? (
+          <p className="mt-2 text-xs text-muted-foreground">Preparing {reviewRows.length} confidential request{reviewRows.length === 1 ? "" : "s"}…</p>
+        ) : (
+          <p className="mt-2 text-xs text-success">{reviewRows.length} request{reviewRows.length === 1 ? "" : "s"} ready to download or share.</p>
+        )}
+      </section>
+
       <div className="flex items-start gap-2 rounded-2xl border border-gold/40 bg-gold-soft p-3 text-sm text-accent-foreground">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         Confidential. Members never see each other's requests. Approving a request books a priority slot — then add
@@ -49,16 +132,14 @@ export function RequestsPanel() {
         </div>
       ) : (
         <ul className="space-y-2">
-          {rows.map((r) => (
-            <RequestRow key={r.id} row={r} />
-          ))}
+          {rows.map((r) => <RequestRow key={r.id} row={r} />)}
         </ul>
       )}
     </div>
   );
 }
 
-function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityRequests>>[number] }) {
+function RequestRow({ row }: { row: Request }) {
   const { token } = useRole();
   const memberMap = useMemberMap();
   const months = useCycleMonthOptions();
@@ -109,9 +190,7 @@ function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityReques
       {!closed && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor={`am-${row.id}`} className="text-xs font-medium">
-              Priority slot month
-            </label>
+            <label htmlFor={`am-${row.id}`} className="text-xs font-medium">Priority slot month</label>
             <select
               id={`am-${row.id}`}
               value={assigned}
@@ -119,24 +198,14 @@ function RequestRow({ row }: { row: Awaited<ReturnType<typeof listPriorityReques
               className="h-9 rounded-md border border-input bg-card px-2 text-sm"
             >
               <option value="">—</option>
-              {[...months].reverse().map((mm) => (
-                <option key={mm} value={mm}>
-                  {formatMonth(mm)}
-                </option>
-              ))}
+              {[...months].reverse().map((mm) => <option key={mm} value={mm}>{formatMonth(mm)}</option>)}
             </select>
           </div>
           <Textarea rows={1} placeholder="Note to the member (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act("under_review")}>
-              Under review
-            </Button>
-            <Button size="sm" variant="gold" disabled={busy || !assigned} onClick={() => act("approved")}>
-              Approve slot
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("declined")}>
-              Decline
-            </Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act("under_review")}>Under review</Button>
+            <Button size="sm" variant="gold" disabled={busy || !assigned} onClick={() => act("approved")}>Approve slot</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("declined")}>Decline</Button>
           </div>
         </>
       )}

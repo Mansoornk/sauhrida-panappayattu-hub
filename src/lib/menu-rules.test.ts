@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overdueMemberIds, canEditPriorityRequest, canWithdrawPriorityRequest, priorityReviewProblem, canShareTeaInvite, incomingContributions, memberMonthStatus, priorityDrafts, priorityRequestProblem } from "./menu-rules";
+import { overdueMemberIds, canEditPriorityRequest, canWithdrawPriorityRequest, priorityReviewProblem, canShareTeaInvite, incomingContributions, memberMonthStatus, priorityDrafts, priorityRequestProblem, canViewSignedLedger, deskSignoffProblem, priorityRequestsUnderReview } from "./menu-rules";
 
 const desks = [
   { id: "desk1", month: "2026-11-01", event_no: 1, recipient_member_id: "host1" },
@@ -109,5 +109,36 @@ describe("overdueMemberIds", () => {
   it("stops once the ledger is published or alerts are paused", () => {
     expect(overdueMemberIds("2026-11-29", { ...month, ledger_published: true }, desks, ["member"], [])).toEqual([]);
     expect(overdueMemberIds("2026-11-29", { ...month, overdue_alerts_enabled: false }, desks, ["member"], [])).toEqual([]);
+  });
+});
+
+describe("signed desk ledgers", () => {
+  const signed = { desk_verified_by: "host1", desk_verified_at: "2026-12-04T05:00:00Z", admin_approved_at: "2026-12-04T06:00:00Z" };
+  it("shows the final PDF only after recipient sign-off and Admin approval", () => {
+    expect(canViewSignedLedger(signed)).toBe(true);
+    expect(canViewSignedLedger({ ...signed, desk_verified_at: null })).toBe(false);
+    expect(canViewSignedLedger({ ...signed, admin_approved_at: null })).toBe(false);
+  });
+  it("requires no pending payments and at least one verified payment for sign-off", () => {
+    expect(deskSignoffProblem([{ status: "pending" }, { status: "verified" }])).toContain("pending");
+    expect(deskSignoffProblem([{ status: "rejected" }])).toContain("verified");
+    expect(deskSignoffProblem([{ status: "verified" }])).toBeNull();
+  });
+});
+
+describe("priority requests PDF selection", () => {
+  const row = (id: string, status: string, preferred_month: string | null, created_at: string) => ({ id, status, preferred_month, created_at });
+  it("includes only Under Admin Review requests for the selected cycle, oldest first", () => {
+    const rows = [
+      row("new", "under_review", "2027-01-01", "2026-12-02T00:00:00Z"),
+      row("old", "under_review", "2027-01-01", "2026-12-01T00:00:00Z"),
+      row("submitted", "submitted", "2027-01-01", "2026-11-01T00:00:00Z"),
+      row("declined", "declined", "2027-01-01", "2026-11-01T00:00:00Z"),
+      row("withdrawn", "withdrawn", "2027-01-01", "2026-11-01T00:00:00Z"),
+      row("approved", "approved", "2027-01-01", "2026-11-01T00:00:00Z"),
+      row("other-cycle", "under_review", "2027-02-01", "2026-11-01T00:00:00Z"),
+    ];
+    expect(priorityRequestsUnderReview(rows, "2027-01-01").map((r) => r.id)).toEqual(["old", "new"]);
+    expect(priorityRequestsUnderReview(rows, "2027-03-01")).toEqual([]);
   });
 });

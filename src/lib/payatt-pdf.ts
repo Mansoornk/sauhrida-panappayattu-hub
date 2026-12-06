@@ -1,5 +1,5 @@
 import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
-import fontkit from "fontkit";
+import * as fontkit from "fontkit";
 import fontUrl from "@/assets/fonts/NotoSansMalayalam-Regular.ttf?url";
 import { canViewSignedLedger, type SignedLedgerRef } from "./menu-rules";
 import {
@@ -146,7 +146,7 @@ export async function generateDeskLedgerPdf(input: DeskLedgerPdfInput): Promise<
   const columns = [MARGIN, MARGIN + 34, MARGIN + 224, MARGIN + 375, MARGIN + 456];
   const tableHeader = () => {
     const labels = ["No.", "Member Name", "Department", "Amount", "Payment"];
-    labels.forEach((label, i) => c.page.drawText(label, { x: columns[i], y: c.y, size: 8.5, font: c.font, color: GREEN }));
+    labels.forEach((label, i) => c.page.drawText(label, { x: columns[i]!, y: c.y, size: 8.5, font: c.font, color: GREEN }));
     c.y -= 10;
     c.page.drawLine({ start: { x: MARGIN, y: c.y }, end: { x: WIDTH - MARGIN, y: c.y }, thickness: 1, color: GOLD });
     c.y -= 17;
@@ -174,9 +174,10 @@ export async function generateDeskLedgerPdf(input: DeskLedgerPdfInput): Promise<
     ];
     if (index % 2) c.page.drawRectangle({ x: MARGIN - 3, y: c.y - 5, width: CONTENT_WIDTH + 6, height: 19, color: rgb(0.96, 0.97, 0.95) });
     values.forEach((value, i) => {
-      const maxWidth = (columns[i + 1] ?? WIDTH - MARGIN) - columns[i] - 8;
+      const x = columns[i]!;
+      const maxWidth = (columns[i + 1] ?? WIDTH - MARGIN) - x - 8;
       const line = wrap(value, c.font, 8.5, maxWidth)[0] ?? "";
-      c.page.drawText(line, { x: columns[i], y: c.y, size: 8.5, font: c.font, color: INK });
+      c.page.drawText(line, { x, y: c.y, size: 8.5, font: c.font, color: INK });
     });
     c.y -= 21;
   });

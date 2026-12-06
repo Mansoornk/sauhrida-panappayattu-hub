@@ -395,7 +395,7 @@ export const submitContribution = createServerFn({ method: "POST" })
 
     const { data: ev, error: evErr } = await sb
       .from("payatt_events")
-      .select("id, month, recipient_member_id")
+      .select("id, month, recipient_member_id, admin_approved_at")
       .eq("id", data.event_id)
       .maybeSingle();
     fail(evErr);
@@ -493,15 +493,18 @@ export const reviewContribution = createServerFn({ method: "POST" })
     // Authenticate before touching the record so callers can't probe which entries exist.
     const acc = isAdmin ? null : await requireMember(sb, data.member_token);
     const mine = acc ? await myConductorEvents(sb, acc.member_id) : [];
-    const { data: existing } = await sb
+    const { data: existing, error: existingError } = await sb
       .from("contributions")
       .select("published, event_id")
       .eq("id", data.id)
       .maybeSingle();
+    fail(existingError);
     if (!isAdmin && (!existing || !mine.some((e) => e.id === existing.event_id)))
       throw new Error("This entry belongs to another Payattu Desk");
     if (!existing) throw new Error("This entry no longer exists");
-    const { data: parentEvent } = await sb.from("payatt_events").select("admin_approved_at").eq("id", existing.event_id).maybeSingle();
+    if (!existing.event_id) throw new Error("This entry is not assigned to a Payattu Desk");
+    const { data: parentEvent, error: parentError } = await sb.from("payatt_events").select("admin_approved_at").eq("id", existing.event_id).maybeSingle();
+    fail(parentError);
     if (parentEvent?.admin_approved_at) throw new Error("This desk's final signed ledger is already approved and locked");
     if (!isAdmin) {
       if (data.action === "delete") throw new Error("Only the Admin can delete entries");
@@ -510,6 +513,7 @@ export const reviewContribution = createServerFn({ method: "POST" })
     if (data.action === "delete") {
       const { error } = await sb.from("contributions").delete().eq("id", data.id);
       fail(error);
+      await resetDeskSignoff(sb, existing.event_id);
       return { ok: true };
     }
     const { error } = await sb
@@ -522,6 +526,7 @@ export const reviewContribution = createServerFn({ method: "POST" })
       })
       .eq("id", data.id);
     fail(error);
+    await resetDeskSignoff(sb, existing.event_id);
     return { ok: true };
   });
 
@@ -612,7 +617,32 @@ export const publishLedger = createServerFn({ method: "POST" })
     return { ok: true, count: upd.data?.length ?? 0, approved_desks: events.map((e) => e.id) };
   });
 
+/** Admin override for one exact month + desk; every other desk stays approved and visible. */
+export const unlockDeskForEdits = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ token: tokenSchema, event_id: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    await requireRole(data.token, ["admin"]);
+    const sb = await admin();
+    const { data: event, error } = await sb.from("payatt_events").select("id, month, event_no, admin_approved_at").eq("id", data.event_id).maybeSingle();
+    fail(error);
+    if (!event) throw new Error("This Payattu Desk no longer exists");
+    if (!event.admin_approved_at) return { ok: true, unlocked: false };
+    const unlocked = await sb
+      .from("payatt_events")
+      .update({ admin_approved_at: null })
+      .eq("id", event.id)
+      .eq("month", event.month)
+      .eq("event_no", event.event_no);
+    fail(unlocked.error);
+    return { ok: true, unlocked: true };
+  });
+
 /* ---------------- Payattu cycles (admin) ---------------- */
+
+async function resetDeskSignoff(sb: AdminClient, eventId: string) {
+  const { error } = await sb.from("payatt_events").update({ desk_verified_by: null, desk_verified_at: null }).eq("id", eventId);
+  fail(error);
+}
 
 async function syncConducted(sb: AdminClient, month: string, previous: (string | null)[], next: (string | null)[]) {
   const removed = previous.filter((id): id is string => !!id && !next.includes(id));
@@ -921,6 +951,7 @@ export const saveContributionSheet = createServerFn({ method: "POST" })
       }
       saved++;
     }
+    await resetDeskSignoff(sb, ev.id);
     return { ok: true, saved, removed };
   });
 
