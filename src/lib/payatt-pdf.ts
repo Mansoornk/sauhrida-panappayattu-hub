@@ -26,13 +26,17 @@ const LINE = rgb(0.84, 0.82, 0.74);
 
 type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
 
-   async function context(): Promise<Context> {
+async function context(): Promise<Context> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const response = await fetch(fontUrl);
   if (!response.ok) throw new Error("Could not load the Unicode PDF font");
   const font = await doc.embedFont(await response.arrayBuffer(), { subset: false });
   const latinFont = await doc.embedFont(StandardFonts.Helvetica);
+
+  const origWidth = latinFont.widthOfTextAtSize.bind(latinFont);
+  latinFont.widthOfTextAtSize = (t: string, size: number) =>
+    origWidth(String(t).replace(/₹/g, "Rs. "), size);
 
   const origAddPage = doc.addPage.bind(doc);
   doc.addPage = ((size?: [number, number]) => {
