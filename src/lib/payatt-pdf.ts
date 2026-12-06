@@ -26,7 +26,7 @@ const LINE = rgb(0.84, 0.82, 0.74);
 
 type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
 
-  async function context(): Promise<Context> {
+   async function context(): Promise<Context> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const response = await fetch(fontUrl);
@@ -38,11 +38,21 @@ type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
   doc.addPage = ((size?: [number, number]) => {
     const newPage = origAddPage(size);
     const origDrawText = newPage.drawText.bind(newPage);
-    newPage.drawText = ((text: string, options?: any) => {
-      const raw = String(text);
-      const useUnicodeFont = /[\u0D00-\u0D7F]/.test(raw) || /^[\s₹0-9,.-]+$/.test(raw);
-      const safeText = useUnicodeFont ? raw : raw.replace(/₹/g, "Rs. ");
-      return origDrawText(safeText, { ...options, font: useUnicodeFont ? font : latinFont });
+    newPage.drawText = ((text: string, options: any = {}) => {
+      const clean = String(text).replace(/₹/g, "Rs. ");
+      const parts = clean.split(/([\u0D00-\u0D7F]+)/g).filter(Boolean);
+      if (parts.length <= 1) {
+        const isMl = /[\u0D00-\u0D7F]/.test(clean);
+        return origDrawText(clean, { ...options, font: isMl ? font : latinFont });
+      }
+      let cursorX = options.x ?? 0;
+      const fontSize = options.size ?? 10;
+      for (const part of parts) {
+        const isMl = /[\u0D00-\u0D7F]/.test(part);
+        const activeFont = isMl ? font : latinFont;
+        origDrawText(part, { ...options, x: cursorX, font: activeFont });
+        cursorX += activeFont.widthOfTextAtSize(part, fontSize);
+      }
     }) as typeof newPage.drawText;
     return newPage;
   }) as typeof doc.addPage;
