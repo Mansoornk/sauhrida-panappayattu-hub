@@ -1,4 +1,4 @@
-import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
 import * as fontkit from "fontkit";
 import fontUrl from "@/assets/fonts/NotoSansMalayalam-Regular.ttf?url";
 import { canViewSignedLedger, type SignedLedgerRef } from "./menu-rules";
@@ -26,12 +26,25 @@ const LINE = rgb(0.84, 0.82, 0.74);
 
 type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
 
-async function context(): Promise<Context> {
+ async function context(): Promise<Context> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const response = await fetch(fontUrl);
   if (!response.ok) throw new Error("Could not load the Unicode PDF font");
   const font = await doc.embedFont(await response.arrayBuffer(), { subset: false });
+  const latinFont = await doc.embedFont(StandardFonts.Helvetica);
+
+  const origAddPage = doc.addPage.bind(doc);
+  doc.addPage = ((size?: [number, number]) => {
+    const newPage = origAddPage(size);
+    const origDrawText = newPage.drawText.bind(newPage);
+    newPage.drawText = ((text: string, options?: any) => {
+      const hasMalayalam = /[\u0D00-\u0D7F]/.test(String(text));
+      return origDrawText(text, { ...options, font: hasMalayalam ? font : latinFont });
+    }) as typeof newPage.drawText;
+    return newPage;
+  }) as typeof doc.addPage;
+
   const page = doc.addPage([WIDTH, HEIGHT]);
   return { doc, font, page, y: HEIGHT - MARGIN };
 }
