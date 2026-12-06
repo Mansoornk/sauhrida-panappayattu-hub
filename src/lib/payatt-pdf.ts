@@ -26,7 +26,7 @@ const LINE = rgb(0.84, 0.82, 0.74);
 
 type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
 
- async function context(): Promise<Context> {
+  async function context(): Promise<Context> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const response = await fetch(fontUrl);
@@ -39,8 +39,10 @@ type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
     const newPage = origAddPage(size);
     const origDrawText = newPage.drawText.bind(newPage);
     newPage.drawText = ((text: string, options?: any) => {
-      const hasMalayalam = /[\u0D00-\u0D7F]/.test(String(text));
-      return origDrawText(text, { ...options, font: hasMalayalam ? font : latinFont });
+      const raw = String(text);
+      const useUnicodeFont = /[\u0D00-\u0D7F]/.test(raw) || /^[\s₹0-9,.-]+$/.test(raw);
+      const safeText = useUnicodeFont ? raw : raw.replace(/₹/g, "Rs. ");
+      return origDrawText(safeText, { ...options, font: useUnicodeFont ? font : latinFont });
     }) as typeof newPage.drawText;
     return newPage;
   }) as typeof doc.addPage;
@@ -48,7 +50,6 @@ type Context = { doc: PDFDocument; font: PDFFont; page: PDFPage; y: number };
   const page = doc.addPage([WIDTH, HEIGHT]);
   return { doc, font, page, y: HEIGHT - MARGIN };
 }
-
 function bytesBlob(bytes: Uint8Array): Blob {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
