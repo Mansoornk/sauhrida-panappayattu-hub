@@ -31,7 +31,7 @@ async function context(): Promise<Context> {
   doc.registerFontkit(fontkit);
   const response = await fetch(fontUrl);
   if (!response.ok) throw new Error("Could not load the Unicode PDF font");
-  const font = await doc.embedFont(await response.arrayBuffer(), { subset: true });
+  const font = await doc.embedFont(await response.arrayBuffer(), { subset: false });
   const page = doc.addPage([WIDTH, HEIGHT]);
   return { doc, font, page, y: HEIGHT - MARGIN };
 }
